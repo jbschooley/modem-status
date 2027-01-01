@@ -23,7 +23,7 @@ struct SettingsView: View {
             profilesTab
                 .tabItem { Label("Profiles", systemImage: "antenna.radiowaves.left.and.right") }
             generalTab
-                .tabItem { Label("General", systemImage: "gearshape") }
+                .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .padding(14)
         .frame(width: 620, height: 460)
