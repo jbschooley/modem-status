@@ -55,14 +55,17 @@ struct SettingsView: View {
                 }
                 .listStyle(.bordered)
 
-                ProfileActionBar(
-                    canRemove: settings.profiles.count > 1 && selectedProfileId != nil,
-                    canDuplicate: selectedProfileId != nil,
-                    onAdd: addProfile,
-                    onRemove: deleteSelected,
-                    onDuplicate: duplicateSelected
-                )
-                .frame(height: 22)
+                HStack {
+                    ProfileActionBar(
+                        canRemove: settings.profiles.count > 1 && selectedProfileId != nil,
+                        canDuplicate: selectedProfileId != nil,
+                        onAdd: addProfile,
+                        onRemove: deleteSelected,
+                        onDuplicate: duplicateSelected
+                    )
+                    .fixedSize()
+                    Spacer()
+                }
             }
             .frame(width: 210)
 
