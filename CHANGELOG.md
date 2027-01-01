@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.4
+- macOS: opening ModemStatus from Spotlight or `/Applications` while already running now opens the Settings window (so Settings remains accessible when the menu-bar icon is hidden in idle mode, while boot/login stays silent).
+
 ## 0.2.3
 - macOS: added `AppIcon.icns` bundle icon and ad-hoc code signing (`codesign --force --deep --sign -`) to fix Apple Silicon launch errors.
 
