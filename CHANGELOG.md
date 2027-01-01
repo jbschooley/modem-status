@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+- Fixed dual status-bar icons collapsing into a single icon by assigning distinct notification group keys (`modem_primary` / `modem_secondary`).
+- Ignored VPN and internal cellular (`rmnet`) gateways in `TriggerMatcher` so LAN Wi-Fi/Ethernet/USB gateways are always selected first.
+- Cached Wi-Fi SSID/BSSID per active `Network` handle so Wi-Fi triggers stay active in the background on Android 11+.
+- Filtered `-32768` sentinel values in Nighthawk M8 Pro `nr5gRsrp`/`nr5gRsrq`/`nr5gSinr` to cleanly fall back to LTE signal metrics.
+
 ## 0.1.2
 - Verified live support for Netgear Nighthawk 5G M8 Pro (`MR8400`) including `/sess_cd_tmp` cookie-redirect login, `5GPLUS` → `5G+`, `nr5gBandInfo` / `lteBandInfo` CA parsing, and tenths-of-dB SINR scaling.
 - Standardized `ModemSnapshot.ServiceType` enum (`2G`, `3G`, `H`, `H+`, `LTE`, `LTE+`, `5G`, `5G+`) across all providers.
