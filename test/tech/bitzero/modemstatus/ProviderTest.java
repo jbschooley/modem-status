@@ -1,10 +1,16 @@
 package tech.bitzero.modemstatus;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import tech.bitzero.modemstatus.providers.InseegoMiFiProvider;
 import tech.bitzero.modemstatus.providers.NetgearAirCardProvider;
 import tech.bitzero.modemstatus.providers.QuectelUsbProvider;
 
-/** Plain-JVM unit tests for Modem Status providers and signal helpers. */
+/** Plain-JVM unit tests for Modem Status providers, profiles, and triggers. */
 public final class ProviderTest {
     private static int passed = 0;
 
@@ -14,6 +20,8 @@ public final class ProviderTest {
         testInseegoMiFi();
         testQuectelLteCa();
         testQuectelNr5gNsa();
+        testProfileJsonRoundTrip();
+        testTriggerMatching();
         System.out.println("PASS (" + passed + " assertions)");
     }
 
@@ -104,6 +112,73 @@ public final class ProviderTest {
         eq(-82, s.rsrp, "quectel nr5g rsrp");
         eq("n77", s.primaryBand, "quectel nr5g band");
         eq("T-Mobile", s.carrier, "quectel nr5g carrier");
+    }
+
+    private static void testProfileJsonRoundTrip() {
+        Map<String, String> c1 = new LinkedHashMap<>();
+        c1.put("host", "192.168.1.1");
+        c1.put("password", "p\"w\\1");
+        Profile p1 = new Profile("p1", "M8 Pro", "netgear_aircard", true,
+                Profile.TriggerType.WIFI_SSID, "Nighthawk-M8", c1);
+        Profile p2 = new Profile("p2", "Quectel", "quectel_usb", false,
+                Profile.TriggerType.USB_DEVICE, "2c7c", Collections.emptyMap());
+
+        String json = Profile.toJson(Arrays.asList(p1, p2));
+        List<Profile> parsed = Profile.fromJson(json);
+        eq(2, parsed.size(), "profile count");
+        eq("M8 Pro", parsed.get(0).name, "p1 name");
+        eq(Profile.TriggerType.WIFI_SSID, parsed.get(0).triggerType, "p1 trigger");
+        eq("Nighthawk-M8", parsed.get(0).triggerValue, "p1 trigger value");
+        eq("p\"w\\1", parsed.get(0).config.get("password"), "p1 escaped password");
+        eq(false, parsed.get(1).enabled, "p2 disabled");
+        eq(Profile.TriggerType.USB_DEVICE, parsed.get(1).triggerType, "p2 trigger");
+    }
+
+    private static void testTriggerMatching() {
+        Profile usb = new Profile("u1", "Quectel", "quectel_usb", true,
+                Profile.TriggerType.USB_DEVICE, "2c7c", Collections.emptyMap());
+        Profile m8 = new Profile("m8", "M8 Pro", "netgear_aircard", true,
+                Profile.TriggerType.WIFI_SSID, "Nighthawk-M8", Collections.emptyMap());
+        Profile ac = new Profile("ac", "AC791L", "netgear_aircard", true,
+                Profile.TriggerType.GATEWAY_IP, "192.168.2.1", Collections.emptyMap());
+        Profile bssid = new Profile("bs", "Exact AP", "netgear_aircard", true,
+                Profile.TriggerType.WIFI_BSSID, "AA:BB:CC:DD:EE:FF", Collections.emptyMap());
+        Profile fb = new Profile("fb", "Fallback", "demo", true,
+                Profile.TriggerType.AUTO_FALLBACK, "", Collections.emptyMap());
+        List<Profile> all = Arrays.asList(usb, m8, ac, bssid, fb);
+
+        // USB attached beats fallback
+        TriggerMatcher.Env usbEnv = new TriggerMatcher.Env("\"HomeWiFi\"", null,
+                new HashSet<>(Collections.singletonList("192.168.1.1")),
+                new HashSet<>(Collections.singletonList("2c7c:0512")));
+        List<Profile> c1 = TriggerMatcher.selectCandidates(all, usbEnv);
+        eq(1, c1.size(), "usb strict match");
+        eq("u1", c1.get(0).id, "usb profile selected");
+
+        // Wi-Fi SSID match (quotes stripped, case-insensitive)
+        TriggerMatcher.Env wifiEnv = new TriggerMatcher.Env("\"nighthawk-m8\"", "11:22:33:44:55:66",
+                new HashSet<>(Collections.singletonList("192.168.1.1")), Collections.emptySet());
+        List<Profile> c2 = TriggerMatcher.selectCandidates(all, wifiEnv);
+        eq(1, c2.size(), "ssid match");
+        eq("m8", c2.get(0).id, "m8 selected");
+
+        // Gateway match
+        TriggerMatcher.Env gwEnv = new TriggerMatcher.Env(null, null,
+                new HashSet<>(Collections.singletonList("192.168.2.1")), Collections.emptySet());
+        eq("ac", TriggerMatcher.selectCandidates(all, gwEnv).get(0).id, "gateway match");
+
+        // BSSID match
+        TriggerMatcher.Env bssidEnv = new TriggerMatcher.Env("<unknown ssid>", "aa:bb:cc:dd:ee:ff",
+                Collections.emptySet(), Collections.emptySet());
+        eq("bs", TriggerMatcher.selectCandidates(all, bssidEnv).get(0).id, "bssid match");
+
+        // Nothing matches strict -> falls back to AUTO_FALLBACK
+        TriggerMatcher.Env homeEnv = new TriggerMatcher.Env("\"HomeWiFi\"", "00:11:22:33:44:55",
+                new HashSet<>(Collections.singletonList("10.0.0.1")), Collections.emptySet());
+        eq("fb", TriggerMatcher.selectCandidates(all, homeEnv).get(0).id, "fallback selected");
+
+        // Without fallback -> empty (idle)
+        eq(0, TriggerMatcher.selectCandidates(Arrays.asList(usb, m8, ac), homeEnv).size(), "idle when no match");
     }
 
     private static void eq(Object expected, Object actual, String msg) {

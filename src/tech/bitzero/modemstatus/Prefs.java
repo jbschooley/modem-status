@@ -2,10 +2,13 @@ package tech.bitzero.modemstatus;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import tech.bitzero.modemstatus.providers.Providers;
 
-/** Persistent settings for Modem Status, including arbitrary per-provider fields. */
+/** Persistent settings for Modem Status, including ordered multi-device profiles. */
 public final class Prefs {
     private static SharedPreferences sp(Context c) {
         return c.getSharedPreferences("modem_status", Context.MODE_PRIVATE);
@@ -16,9 +19,6 @@ public final class Prefs {
 
     public static boolean startOnBoot(Context c) { return sp(c).getBoolean("start_on_boot", true); }
     public static void setStartOnBoot(Context c, boolean v) { sp(c).edit().putBoolean("start_on_boot", v).apply(); }
-
-    public static String providerId(Context c) { return sp(c).getString("provider_id", "netgear_aircard"); }
-    public static void setProviderId(Context c, String id) { sp(c).edit().putString("provider_id", id).apply(); }
 
     public static StatusIcon.Style iconStyle(Context c) {
         return StatusIcon.Style.fromId(sp(c).getString("icon_style", StatusIcon.Style.BARS_TECH.id));
@@ -36,20 +36,36 @@ public final class Prefs {
         sp(c).edit().putInt("poll_seconds", Math.max(2, Math.min(300, s))).apply();
     }
 
-    public static String fieldKey(String providerId, String key) {
-        return "cfg." + providerId + "." + key;
+    public static List<Profile> profiles(Context c) {
+        SharedPreferences prefs = sp(c);
+        String raw = prefs.getString("profiles_json", null);
+        if (raw != null) {
+            List<Profile> parsed = Profile.fromJson(raw);
+            if (!parsed.isEmpty()) return parsed;
+        }
+        // Migrate legacy single-provider settings or seed a default profile
+        String legacyId = prefs.getString("provider_id", "netgear_aircard");
+        ModemProvider p = Providers.byId(legacyId);
+        Map<String, String> cfg = new LinkedHashMap<>();
+        for (ModemProvider.Field f : p.fields()) {
+            cfg.put(f.key, prefs.getString("cfg." + p.id() + "." + f.key, f.defaultValue));
+        }
+        List<Profile> list = new ArrayList<>();
+        list.add(new Profile("p1", p.name(), p.id(), true, Profile.TriggerType.AUTO_FALLBACK, "", cfg));
+        saveProfiles(c, list);
+        return list;
     }
 
-    public static Map<String, String> providerConfig(Context c, ModemProvider p) {
-        SharedPreferences prefs = sp(c);
+    public static void saveProfiles(Context c, List<Profile> profiles) {
+        sp(c).edit().putString("profiles_json", Profile.toJson(profiles)).apply();
+    }
+
+    public static Map<String, String> resolvedConfig(Profile profile, ModemProvider provider) {
         Map<String, String> m = new LinkedHashMap<>();
-        for (ModemProvider.Field f : p.fields()) {
-            m.put(f.key, prefs.getString(fieldKey(p.id(), f.key), f.defaultValue));
+        for (ModemProvider.Field f : provider.fields()) {
+            String v = profile.config != null ? profile.config.get(f.key) : null;
+            m.put(f.key, v != null ? v : f.defaultValue);
         }
         return m;
-    }
-
-    public static void saveProviderField(Context c, String providerId, String key, String value) {
-        sp(c).edit().putString(fieldKey(providerId, key), value).apply();
     }
 }

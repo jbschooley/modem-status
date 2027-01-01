@@ -28,6 +28,7 @@ public final class Json {
         Obj(Map<String, Object> map) { this.map = map; }
 
         public boolean has(String k) { return map.containsKey(k) && map.get(k) != null; }
+        public java.util.Set<String> keys() { return map.keySet(); }
         public Obj obj(String k) { Object v = map.get(k); return v instanceof Obj ? (Obj) v : null; }
         @SuppressWarnings("unchecked")
         public List<Object> arr(String k) { Object v = map.get(k); return v instanceof List ? (List<Object>) v : null; }

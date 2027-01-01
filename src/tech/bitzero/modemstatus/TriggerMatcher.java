@@ -1,0 +1,195 @@
+package tech.bitzero.modemstatus;
+
+import android.content.Context;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.RouteInfo;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Evaluates profile triggers (USB VID[:PID], Gateway IP, Wi-Fi SSID/BSSID, Auto/Fallback)
+ * against the device's current network and USB environment.
+ */
+public final class TriggerMatcher {
+
+    /** Immutable snapshot of active network/USB environment (pure Java, unit-testable). */
+    public static final class Env {
+        public final String wifiSsid;       // unquoted, nullable
+        public final String wifiBssid;      // lowercase aa:bb:cc:dd:ee:ff, nullable
+        public final Set<String> gateways;  // e.g. ["192.168.1.1"]
+        public final Set<String> usbIds;    // lowercase "vid:pid", e.g. ["2c7c:0512"]
+
+        public Env(String wifiSsid, String wifiBssid, Set<String> gateways, Set<String> usbIds) {
+            this.wifiSsid = normalizeSsid(wifiSsid);
+            this.wifiBssid = normalizeBssid(wifiBssid);
+            this.gateways = gateways != null ? Collections.unmodifiableSet(new LinkedHashSet<>(gateways)) : Collections.emptySet();
+            Set<String> u = new LinkedHashSet<>();
+            if (usbIds != null) {
+                for (String s : usbIds) if (s != null && !s.trim().isEmpty()) u.add(s.trim().toLowerCase(Locale.US));
+            }
+            this.usbIds = Collections.unmodifiableSet(u);
+        }
+
+        public String summary() {
+            List<String> parts = new ArrayList<>();
+            if (!gateways.isEmpty()) parts.add("GW " + String.join(",", gateways));
+            if (wifiSsid != null) parts.add("Wi-Fi " + wifiSsid);
+            if (!usbIds.isEmpty()) parts.add("USB " + String.join(",", usbIds));
+            return parts.isEmpty() ? "No active network/USB detected" : String.join(" · ", parts);
+        }
+    }
+
+    /** Captures live Gateway IPs, Wi-Fi SSID/BSSID, and attached USB VID:PIDs from Android. */
+    @SuppressWarnings("deprecation")
+    public static Env capture(Context c) {
+        Set<String> gateways = new LinkedHashSet<>();
+        try {
+            ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
+            if (cm != null) {
+                Network active = cm.getActiveNetwork();
+                if (active != null) collectGateways(cm.getLinkProperties(active), gateways);
+                // Also inspect all networks in case USB-Ethernet/Wi-Fi isn't the active default yet
+                for (Network n : cm.getAllNetworks()) {
+                    collectGateways(cm.getLinkProperties(n), gateways);
+                }
+            }
+        } catch (Throwable ignored) { }
+
+        String ssid = null, bssid = null;
+        try {
+            WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
+            if (wm != null) {
+                WifiInfo info = wm.getConnectionInfo();
+                if (info != null) {
+                    ssid = info.getSSID();
+                    bssid = info.getBSSID();
+                }
+            }
+        } catch (Throwable ignored) { }
+
+        Set<String> usbIds = new LinkedHashSet<>();
+        try {
+            UsbManager um = c.getSystemService(UsbManager.class);
+            if (um != null) {
+                for (UsbDevice d : um.getDeviceList().values()) {
+                    usbIds.add(String.format(Locale.US, "%04x:%04x", d.getVendorId(), d.getProductId()));
+                }
+            }
+        } catch (Throwable ignored) { }
+
+        return new Env(ssid, bssid, gateways, usbIds);
+    }
+
+    private static void collectGateways(LinkProperties lp, Set<String> out) {
+        if (lp == null) return;
+        for (RouteInfo r : lp.getRoutes()) {
+            InetAddress gw = r.getGateway();
+            if (gw instanceof Inet4Address && !gw.isAnyLocalAddress() && !gw.isLoopbackAddress()) {
+                out.add(gw.getHostAddress());
+            }
+        }
+    }
+
+    /**
+     * Returns candidate profiles to poll in priority order:
+     * 1. All enabled profiles with a strict trigger matching {@code env}.
+     * 2. If no strict trigger matches, all enabled AUTO_FALLBACK profiles.
+     */
+    public static List<Profile> selectCandidates(List<Profile> profiles, Env env) {
+        List<Profile> strict = new ArrayList<>();
+        List<Profile> fallback = new ArrayList<>();
+        for (Profile p : profiles) {
+            if (!p.enabled) continue;
+            if (p.triggerType == Profile.TriggerType.AUTO_FALLBACK) {
+                fallback.add(p);
+            } else if (matchesStrict(p, env)) {
+                strict.add(p);
+            }
+        }
+        return !strict.isEmpty() ? strict : fallback;
+    }
+
+    public static boolean matchesStrict(Profile p, Env env) {
+        if (p == null || !p.enabled || env == null) return false;
+        String raw = p.triggerValue != null ? p.triggerValue.trim() : "";
+        switch (p.triggerType) {
+            case USB_DEVICE: {
+                if (raw.isEmpty() && "quectel_usb".equals(p.providerId)) raw = "2c7c";
+                if (raw.isEmpty()) return !env.usbIds.isEmpty();
+                for (String token : splitTokens(raw)) {
+                    String t = token.toLowerCase(Locale.US).replace("0x", "");
+                    for (String id : env.usbIds) {
+                        if (t.contains(":")) {
+                            if (id.equals(t)) return true;
+                        } else {
+                            if (id.startsWith(t + ":")) return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            case GATEWAY_IP: {
+                if (raw.isEmpty()) return false;
+                for (String token : splitTokens(raw)) {
+                    if (env.gateways.contains(token)) return true;
+                }
+                return false;
+            }
+            case WIFI_SSID: {
+                if (raw.isEmpty() || env.wifiSsid == null) return false;
+                for (String token : splitTokens(raw)) {
+                    if (env.wifiSsid.equalsIgnoreCase(token)) return true;
+                }
+                return false;
+            }
+            case WIFI_BSSID: {
+                if (raw.isEmpty() || env.wifiBssid == null) return false;
+                for (String token : splitTokens(raw)) {
+                    if (env.wifiBssid.equalsIgnoreCase(token)) return true;
+                }
+                return false;
+            }
+            case AUTO_FALLBACK:
+            default:
+                return false;
+        }
+    }
+
+    private static List<String> splitTokens(String raw) {
+        List<String> out = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String t = part.trim();
+            if (!t.isEmpty()) out.add(t);
+        }
+        return out;
+    }
+
+    static String normalizeSsid(String s) {
+        if (s == null) return null;
+        s = s.trim();
+        if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
+            s = s.substring(1, s.length() - 1);
+        }
+        if (s.isEmpty() || "<unknown ssid>".equalsIgnoreCase(s)) return null;
+        return s;
+    }
+
+    static String normalizeBssid(String s) {
+        if (s == null) return null;
+        s = s.trim().toLowerCase(Locale.US);
+        if (s.isEmpty() || "02:00:00:00:00:00".equals(s) || "00:00:00:00:00:00".equals(s)) return null;
+        return s;
+    }
+}

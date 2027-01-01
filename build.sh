@@ -33,6 +33,8 @@ if [ "${1:-}" = "test" ]; then
         src/tech/bitzero/modemstatus/Http.java \
         src/tech/bitzero/modemstatus/ModemSnapshot.java \
         src/tech/bitzero/modemstatus/ModemProvider.java \
+        src/tech/bitzero/modemstatus/Profile.java \
+        src/tech/bitzero/modemstatus/TriggerMatcher.java \
         src/tech/bitzero/modemstatus/providers/NetgearAirCardProvider.java \
         src/tech/bitzero/modemstatus/providers/InseegoMiFiProvider.java \
         src/tech/bitzero/modemstatus/providers/QuectelUsbProvider.java \

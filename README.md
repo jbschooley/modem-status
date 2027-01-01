@@ -7,6 +7,12 @@ Designed for Android head units, tablets, and secondary devices tethered to an e
 ## Features
 
 - **Super lightweight**: Plain Java + Android framework APIs only. No Kotlin stdlib, no AndroidX, no Gradle, no third-party libraries.
+- **Multi-profile auto-switching**: Save multiple modem/hotspot profiles in priority order with automatic triggers:
+  - **USB Device (`VID` or `VID:PID`)** — zero extra permissions (e.g. `2c7c` for Quectel, `0846:68e1` for Netgear USB).
+  - **Gateway IP** — zero location permission; works for both Wi-Fi and USB Ethernet/NCM tethering.
+  - **Wi-Fi SSID / BSSID** — matches the connected hotspot network name or AP MAC (uses `ACCESS_FINE_LOCATION` on Android 10+).
+  - **Auto / Fallback** — probes enabled fallback profiles in order and sticks to the active working modem.
+  - Reacts immediately to network and USB attach/detach events.
 - **Modular provider architecture**: Every modem/hotspot family implements a single [`ModemProvider`](src/tech/bitzero/modemstatus/ModemProvider.java) interface with declarative per-device config fields (including password/auth and session cookies).
 - **Flexible status-bar display**:
   - `Bars + Tech` (e.g. signal bars + `5G` / `LTE` in one crisp monochrome icon)
