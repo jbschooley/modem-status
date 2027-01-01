@@ -45,17 +45,10 @@ if [ "${1:-}" = "test" ]; then
 fi
 
 rm -rf "$BUILD_DIR"
-mkdir -p "$CLASSES_DIR" "$DEX_DIR"
+mkdir -p "$CLASSES_DIR" "$DEX_DIR" "$BUILD_DIR/gen"
 
-echo "==> Compiling Java sources..."
-find src -name '*.java' > "$BUILD_DIR/sources.txt"
-javac --release 11 -cp "$PLATFORM_JAR" -d "$CLASSES_DIR" @"$BUILD_DIR/sources.txt"
-
-echo "==> Converting bytecode to DEX..."
-"$BUILD_TOOLS/d8" --min-api 30 --lib "$PLATFORM_JAR" --output "$DEX_DIR" \
-    $(find "$CLASSES_DIR" -name '*.class')
-
-echo "==> Linking manifest with aapt2..."
+echo "==> Compiling resources and linking manifest with aapt2..."
+"$BUILD_TOOLS/aapt2" compile --dir res -o "$BUILD_DIR/res.zip"
 "$BUILD_TOOLS/aapt2" link \
     --manifest AndroidManifest.xml \
     -I "$PLATFORM_JAR" \
@@ -63,7 +56,17 @@ echo "==> Linking manifest with aapt2..."
     --target-sdk-version 34 \
     --version-code 1 \
     --version-name "0.1.0" \
-    -o "$BUILD_DIR/unaligned.apk"
+    --java "$BUILD_DIR/gen" \
+    -o "$BUILD_DIR/unaligned.apk" \
+    "$BUILD_DIR/res.zip"
+
+echo "==> Compiling Java sources..."
+find src "$BUILD_DIR/gen" -name '*.java' > "$BUILD_DIR/sources.txt"
+javac --release 11 -cp "$PLATFORM_JAR" -d "$CLASSES_DIR" @"$BUILD_DIR/sources.txt"
+
+echo "==> Converting bytecode to DEX..."
+"$BUILD_TOOLS/d8" --min-api 30 --lib "$PLATFORM_JAR" --output "$DEX_DIR" \
+    $(find "$CLASSES_DIR" -name '*.class')
 
 echo "==> Adding classes.dex and aligning APK..."
 (cd "$DEX_DIR" && zip -q "$BUILD_DIR/unaligned.apk" classes.dex)

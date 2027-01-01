@@ -40,7 +40,7 @@ public final class SettingsActivity extends Activity {
     private int pad;
     private ImageView primaryPreview, secondaryPreview;
     private TextView primaryLabel, secondaryLabel;
-    private EditText pollInput;
+    private static final int[] POLL_OPTIONS = {2, 3, 5, 10, 15, 30, 60};
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -127,25 +127,28 @@ public final class SettingsActivity extends Activity {
 
         root.addView(divider());
 
-        // Poll interval
-        root.addView(sectionHeading("Poll interval (seconds)"));
-        LinearLayout pollRow = new LinearLayout(this);
-        pollRow.setOrientation(LinearLayout.HORIZONTAL);
-        pollRow.setGravity(Gravity.CENTER_VERTICAL);
-        pollInput = new EditText(this);
-        pollInput.setSingleLine();
-        pollInput.setInputType(InputType.TYPE_CLASS_NUMBER);
-        pollInput.setText(String.valueOf(Prefs.pollSeconds(this)));
-        pollInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button applyBtn = new Button(this);
-        applyBtn.setText("Apply");
-        applyBtn.setOnClickListener(v -> {
-            savePollInterval();
-            if (Prefs.enabled(this)) ModemService.start(this);
+        // Poll interval dropdown (applies immediately)
+        root.addView(sectionHeading("Poll interval"));
+        Spinner pollSpinner = new Spinner(this);
+        String[] pollLabels = new String[POLL_OPTIONS.length];
+        int curPoll = Prefs.pollSeconds(this);
+        int pollIdx = 2; // default 5s
+        for (int i = 0; i < POLL_OPTIONS.length; i++) {
+            pollLabels[i] = POLL_OPTIONS[i] + " seconds";
+            if (POLL_OPTIONS[i] == curPoll) pollIdx = i;
+        }
+        ArrayAdapter<String> pa = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, pollLabels);
+        pa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        pollSpinner.setAdapter(pa);
+        pollSpinner.setSelection(pollIdx, false);
+        pollSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                Prefs.setPollSeconds(SettingsActivity.this, POLL_OPTIONS[pos]);
+                if (Prefs.enabled(SettingsActivity.this)) ModemService.start(SettingsActivity.this);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
-        pollRow.addView(pollInput);
-        pollRow.addView(applyBtn);
-        root.addView(pollRow);
+        root.addView(pollSpinner);
 
         refreshIconRows();
 
@@ -156,7 +159,6 @@ public final class SettingsActivity extends Activity {
 
     @Override public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == android.R.id.home) {
-            savePollInterval();
             finish();
             return true;
         }
@@ -278,12 +280,6 @@ public final class SettingsActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
-    }
-
-    private void savePollInterval() {
-        try {
-            Prefs.setPollSeconds(this, Integer.parseInt(pollInput.getText().toString().trim()));
-        } catch (Exception ignored) { }
     }
 
     private void applySelectableRipple(View v) {

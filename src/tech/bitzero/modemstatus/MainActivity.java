@@ -34,7 +34,8 @@ import tech.bitzero.modemstatus.providers.Providers;
  */
 public final class MainActivity extends Activity {
     private static final int REQ_NOTIF = 1;
-    private static final int MENU_SETTINGS = 1;
+    private static final int MENU_ADD = 1;
+    private static final int MENU_SETTINGS = 2;
 
     private float dp;
     private int pad;
@@ -116,31 +117,16 @@ public final class MainActivity extends Activity {
 
         root.addView(divider());
 
-        // Profiles heading + gesture hint
+        // Profiles heading
         TextView listHead = new TextView(this);
         listHead.setText("Profiles");
         listHead.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium);
-        listHead.setPadding(0, pad * 3 / 4, 0, Math.round(2 * dp));
+        listHead.setPadding(0, pad * 3 / 4, 0, pad / 3);
         root.addView(listHead);
-
-        TextView hint = new TextView(this);
-        hint.setText("Tap to edit · Drag handle to reorder priority · Hold to duplicate or delete");
-        hint.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
-        hint.setPadding(0, 0, 0, pad / 2);
-        root.addView(hint);
 
         listContainer = new LinearLayout(this);
         listContainer.setOrientation(LinearLayout.VERTICAL);
         root.addView(listContainer);
-
-        Button addBtn = new Button(this);
-        addBtn.setText("Add profile");
-        LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        aLp.topMargin = pad / 2;
-        addBtn.setLayoutParams(aLp);
-        addBtn.setOnClickListener(v -> startActivity(new Intent(this, ProfileEditActivity.class)));
-        root.addView(addBtn);
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
@@ -148,13 +134,21 @@ public final class MainActivity extends Activity {
     }
 
     @Override public boolean onCreateOptionsMenu(Menu menu) {
-        MenuItem settings = menu.add(0, MENU_SETTINGS, 0, "Settings");
-        settings.setIcon(android.R.drawable.ic_menu_preferences);
+        MenuItem add = menu.add(0, MENU_ADD, 0, "Add profile");
+        add.setIcon(R.drawable.ic_add);
+        add.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+
+        MenuItem settings = menu.add(0, MENU_SETTINGS, 1, "Settings");
+        settings.setIcon(R.drawable.ic_settings);
         settings.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         return true;
     }
 
     @Override public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == MENU_ADD) {
+            startActivity(new Intent(this, ProfileEditActivity.class));
+            return true;
+        }
         if (item.getItemId() == MENU_SETTINGS) {
             startActivity(new Intent(this, SettingsActivity.class));
             return true;
@@ -226,13 +220,13 @@ public final class MainActivity extends Activity {
             row.setPadding(pad / 4, pad * 2 / 3, pad / 2, pad * 2 / 3);
             applySelectableRipple(row);
 
-            // Drag handle (native Android menu/drag icon)
+            // Drag handle (Material drag handle icon)
             ImageView handle = new ImageView(this);
-            handle.setImageResource(android.R.drawable.ic_menu_sort_by_size);
+            handle.setImageResource(R.drawable.ic_drag_handle);
             handle.setContentDescription("Reorder profile");
             int hp = Math.round(8 * dp);
             handle.setPadding(hp, hp, hp, hp);
-            handle.setAlpha(0.7f);
+            handle.setAlpha(0.6f);
             handle.setOnTouchListener((v, ev) -> {
                 if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                     draggingIndex = index;
@@ -251,7 +245,7 @@ public final class MainActivity extends Activity {
             textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView nameView = new TextView(this);
-            String title = (i + 1) + ". " + (p.name.isEmpty() ? "Unnamed profile" : p.name);
+            String title = p.name.isEmpty() ? "Unnamed profile" : p.name;
             nameView.setText(title + (p.enabled ? "" : " (disabled)"));
             nameView.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium);
             if (!p.enabled) nameView.setAlpha(0.55f);
