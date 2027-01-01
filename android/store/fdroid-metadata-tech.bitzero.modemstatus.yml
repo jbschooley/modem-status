@@ -13,22 +13,31 @@ RepoType: git
 Repo: https://github.com/jbschooley/modem-status.git
 
 Builds:
-  - versionName: 0.2.2
-    versionCode: 25
-    commit: v0.2.2
+  - versionName: 0.2.5
+    versionCode: 32
+    commit: v0.2.5
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential zip
     output: modem-status.apk
     srclibs:
       - rustup@1.27.1
-    build:
-      - export RUSTUP_HOME="$PWD/.rustup"
-      - export CARGO_HOME="$PWD/.cargo"
+    prebuild:
+      - sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - export RUSTUP_HOME="$HOME/.rustup"
+      - export CARGO_HOME="$HOME/.cargo"
       - export PATH="$CARGO_HOME/bin:$PATH"
       - sh $$rustup$$/rustup-init.sh -y --default-toolchain stable --profile minimal
         --target aarch64-linux-android
-      - ANDROID_HOME=$$SDK$$ ANDROID_NDK_HOME=$$NDK$$ SKIP_AAB=1 bash -x ./android/build.sh
+      - cargo fetch --locked
+    build:
+      - export RUSTUP_HOME="$HOME/.rustup"
+      - export CARGO_HOME="$HOME/.cargo"
+      - export PATH="$CARGO_HOME/bin:$PATH"
+      - ANDROID_HOME=$$SDK$$ ANDROID_NDK_HOME=$$NDK$$ SKIP_AAB=1 ./android/build.sh
     ndk: 27.2.12479018
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 0.2.2
-CurrentVersionCode: 25
+CurrentVersion: 0.2.5
+CurrentVersionCode: 32
