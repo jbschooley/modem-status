@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+- Added Play Store `.aab` build (`modem-status.aab`), 16 KB ELF page alignment for `libmodem_status_ffi.so`, `targetSdk 35`, `PRIVACY.md`, and Play Store graphics.
+- macOS Settings UI polish (left-aligned connected `+ | - | copy` bar and renamed `Settings` tab).
+
 ## 0.2.0
 - Migrated all modem providers, trigger matching, and HTTP/HTTPS client (with self-signed router certificate support) into a shared Rust core (`core/`) + thin C-ABI/JNI bridge (`ffi/`).
 - Migrated the Android app (`android/`) to use the shared Rust core via `libmodem_status_ffi.so`.
