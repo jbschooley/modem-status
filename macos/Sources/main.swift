@@ -27,6 +27,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pollNow()
     }
 
+    /// Re-launching ModemStatus from Spotlight or /Applications while already running opens Settings
+    /// (essential when the menu-bar icon is hidden in idle mode), while boot/login stays silent.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return true
+    }
+
     private func startNetworkMonitor() {
         let mon = NWPathMonitor()
         mon.pathUpdateHandler = { [weak self] _ in

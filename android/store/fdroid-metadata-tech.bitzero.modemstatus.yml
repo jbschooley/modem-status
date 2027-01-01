@@ -16,7 +16,6 @@ Builds:
   - versionName: 0.2.2
     versionCode: 25
     commit: v0.2.2
-    ndk: 27.2.12479018
     output: modem-status.apk
     srclibs:
       - rustup@1.27.1
@@ -24,10 +23,12 @@ Builds:
       - export RUSTUP_HOME="$PWD/.rustup"
       - export CARGO_HOME="$PWD/.cargo"
       - export PATH="$CARGO_HOME/bin:$PATH"
-      - sh $$rustup$$/rustup-init.sh -y --default-toolchain stable --profile minimal --target aarch64-linux-android
-      - SKIP_AAB=1 ./android/build.sh
+      - sh $$rustup$$/rustup-init.sh -y --default-toolchain stable --profile minimal
+        --target aarch64-linux-android
+      - ANDROID_HOME=$$SDK$$ ANDROID_NDK_HOME=$$NDK$$ SKIP_AAB=1 bash -x ./android/build.sh
+    ndk: 27.2.12479018
 
-AutoUpdateMode: Version
-UpdateCheckMode: Tags
+AutoUpdateMode: None
+UpdateCheckMode: None
 CurrentVersion: 0.2.2
 CurrentVersionCode: 25
