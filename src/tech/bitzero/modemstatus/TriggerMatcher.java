@@ -6,7 +6,9 @@ import android.hardware.usb.UsbManager;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.RouteInfo;
+import android.net.TransportInfo;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import java.net.Inet4Address;
@@ -23,6 +25,9 @@ import java.util.Set;
  * against the device's current network and USB environment.
  */
 public final class TriggerMatcher {
+    private static volatile long cachedWifiNetHandle = -1L;
+    private static volatile String cachedWifiSsid;
+    private static volatile String cachedWifiBssid;
 
     /** Immutable snapshot of active network/USB environment (pure Java, unit-testable). */
     public static final class Env {
@@ -51,33 +56,68 @@ public final class TriggerMatcher {
         }
     }
 
-    /** Captures live Gateway IPs, Wi-Fi SSID/BSSID, and attached USB VID:PIDs from Android. */
+    /** Captures live LAN Gateway IPs (Wi-Fi/Ethernet/USB only — excluding VPN and internal cellular), Wi-Fi SSID/BSSID, and USB VID:PIDs. */
     @SuppressWarnings("deprecation")
     public static Env capture(Context c) {
         Set<String> gateways = new LinkedHashSet<>();
+        String ssid = null, bssid = null;
+        long wifiNetHandle = -1L;
         try {
             ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
             if (cm != null) {
-                Network active = cm.getActiveNetwork();
-                if (active != null) collectGateways(cm.getLinkProperties(active), gateways);
-                // Also inspect all networks in case USB-Ethernet/Wi-Fi isn't the active default yet
+                // Only inspect non-VPN, non-cellular networks (Wi-Fi, Ethernet, USB tethering)
                 for (Network n : cm.getAllNetworks()) {
+                    NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                    if (nc == null) continue;
+                    if (nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+                    if (nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) continue;
+                    boolean isLan = nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_USB);
+                    if (!isLan) continue;
+
                     collectGateways(cm.getLinkProperties(n), gateways);
+                    if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        wifiNetHandle = n.getNetworkHandle();
+                        TransportInfo ti = nc.getTransportInfo();
+                        if (ti instanceof WifiInfo) {
+                            WifiInfo wi = (WifiInfo) ti;
+                            if (normalizeSsid(wi.getSSID()) != null) ssid = wi.getSSID();
+                            if (normalizeBssid(wi.getBSSID()) != null) bssid = wi.getBSSID();
+                        }
+                    }
                 }
             }
         } catch (Throwable ignored) { }
 
-        String ssid = null, bssid = null;
-        try {
-            WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
-            if (wm != null) {
-                WifiInfo info = wm.getConnectionInfo();
-                if (info != null) {
-                    ssid = info.getSSID();
-                    bssid = info.getBSSID();
+        if (wifiNetHandle != -1L && (ssid == null || bssid == null)) {
+            try {
+                WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
+                if (wm != null) {
+                    WifiInfo info = wm.getConnectionInfo();
+                    if (info != null) {
+                        if (ssid == null && normalizeSsid(info.getSSID()) != null) ssid = info.getSSID();
+                        if (bssid == null && normalizeBssid(info.getBSSID()) != null) bssid = info.getBSSID();
+                    }
                 }
-            }
-        } catch (Throwable ignored) { }
+            } catch (Throwable ignored) { }
+        }
+
+        // Preserve SSID/BSSID in background while still attached to the exact same Wi-Fi Network handle
+        if (wifiNetHandle == -1L) {
+            cachedWifiNetHandle = -1L;
+            cachedWifiSsid = null;
+            cachedWifiBssid = null;
+        } else if (wifiNetHandle == cachedWifiNetHandle) {
+            if (ssid == null) ssid = cachedWifiSsid;
+            else cachedWifiSsid = ssid;
+            if (bssid == null) bssid = cachedWifiBssid;
+            else cachedWifiBssid = bssid;
+        } else {
+            cachedWifiNetHandle = wifiNetHandle;
+            cachedWifiSsid = ssid;
+            cachedWifiBssid = bssid;
+        }
 
         Set<String> usbIds = new LinkedHashSet<>();
         try {
