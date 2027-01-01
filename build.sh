@@ -47,15 +47,19 @@ fi
 rm -rf "$BUILD_DIR"
 mkdir -p "$CLASSES_DIR" "$DEX_DIR" "$BUILD_DIR/gen"
 
-echo "==> Compiling resources and linking manifest with aapt2..."
+VERSION_CODE="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
+VERSION_NAME="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
+[ -n "$VERSION_NAME" ] || VERSION_NAME="0.1.0"
+
+echo "==> Compiling resources and linking manifest with aapt2 (v$VERSION_NAME / $VERSION_CODE)..."
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$BUILD_DIR/res.zip"
 "$BUILD_TOOLS/aapt2" link \
     --manifest AndroidManifest.xml \
     -I "$PLATFORM_JAR" \
     --min-sdk-version 30 \
     --target-sdk-version 34 \
-    --version-code 1 \
-    --version-name "0.1.0" \
+    --version-code "$VERSION_CODE" \
+    --version-name "$VERSION_NAME" \
     --java "$BUILD_DIR/gen" \
     -o "$BUILD_DIR/unaligned.apk" \
     "$BUILD_DIR/res.zip"
