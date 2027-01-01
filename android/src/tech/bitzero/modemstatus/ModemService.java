@@ -41,6 +41,7 @@ public final class ModemService extends Service {
     public static volatile String lastProfileName;
 
     private ScheduledExecutorService exec;
+    private HostServer hostServer;
     private ConnectivityManager.NetworkCallback netCallback;
     private BroadcastReceiver usbReceiver;
 
@@ -69,8 +70,20 @@ public final class ModemService extends Service {
         } else {
             startForeground(NOTIF_PRIMARY, n);
         }
+        syncHostServer();
         restartPoller();
         return START_STICKY;
+    }
+
+    private void syncHostServer() {
+        if (hostServer != null) {
+            hostServer.stop();
+            hostServer = null;
+        }
+        if (Prefs.hostEnabled(this)) {
+            hostServer = new HostServer(this, Prefs.hostPort(this), Prefs.hostPin(this));
+            hostServer.start();
+        }
     }
 
     private void registerEnvironmentListeners() {
@@ -122,11 +135,23 @@ public final class ModemService extends Service {
     }
 
     private void pollOnce() {
-        List<Profile> allProfiles = Prefs.profiles(this);
-        TriggerMatcher.Env env = TriggerMatcher.capture(this);
-
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm == null) return;
+
+        if (!Prefs.enabled(this)) {
+            if (Prefs.hostEnabled(this)) {
+                ModemSnapshot hostOnly = new ModemSnapshot.Builder()
+                        .deviceName("Modem Status Host")
+                        .error("Sharing signal on port " + Prefs.hostPort(this))
+                        .build();
+                nm.notify(NOTIF_PRIMARY, buildPrimary(hostOnly, "Host mode active (GET /status)", CHANNEL_IDLE));
+                nm.cancel(NOTIF_BADGE);
+            }
+            return;
+        }
+
+        List<Profile> allProfiles = Prefs.profiles(this);
+        TriggerMatcher.Env env = TriggerMatcher.capture(this);
 
         boolean hideWhenDisconnected = Prefs.disconnectedMode(this) == StatusIcon.DisconnectedMode.HIDE;
         NativeCore.PollOutcome outcome;
@@ -207,6 +232,10 @@ public final class ModemService extends Service {
 
     @Override public void onDestroy() {
         if (exec != null) exec.shutdownNow();
+        if (hostServer != null) {
+            hostServer.stop();
+            hostServer = null;
+        }
         if (netCallback != null) {
             try {
                 ConnectivityManager cm = getSystemService(ConnectivityManager.class);

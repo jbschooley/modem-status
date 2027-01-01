@@ -1,8 +1,10 @@
 package tech.bitzero.modemstatus;
 
+import android.Manifest;
 import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -149,6 +151,61 @@ public final class SettingsActivity extends Activity {
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
         root.addView(pollSpinner);
+
+        root.addView(divider());
+
+        // Tethering Host mode (share this Android phone's cellular signal over hotspot)
+        root.addView(sectionHeading("Tethering host mode"));
+        Switch hostSwitch = new Switch(this);
+        hostSwitch.setText("Share this phone's signal over hotspot");
+        hostSwitch.setPadding(0, pad / 4, 0, pad / 4);
+        hostSwitch.setChecked(Prefs.hostEnabled(this));
+        hostSwitch.setOnCheckedChangeListener((v, on) -> {
+            if (on && checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, 3);
+            }
+            Prefs.setHostEnabled(this, on);
+            if (on || Prefs.enabled(this)) ModemService.start(this);
+            else ModemService.stop(this);
+        });
+        root.addView(hostSwitch);
+
+        TextView hostHint = new TextView(this);
+        hostHint.setText("Serves GET /status on port " + Prefs.hostPort(this)
+                + " so tethered devices (Screenmate, macOS, Windows) can display this phone's 5G/LTE bars and bands.");
+        hostHint.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
+        hostHint.setPadding(0, 0, 0, pad / 2);
+        root.addView(hostHint);
+
+        LinearLayout hostCfgRow = new LinearLayout(this);
+        hostCfgRow.setOrientation(LinearLayout.HORIZONTAL);
+        hostCfgRow.setGravity(Gravity.CENTER_VERTICAL);
+        EditText portIn = new EditText(this);
+        portIn.setSingleLine();
+        portIn.setInputType(InputType.TYPE_CLASS_NUMBER);
+        portIn.setHint("Port (8765)");
+        portIn.setText(String.valueOf(Prefs.hostPort(this)));
+        portIn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        EditText pinIn = new EditText(this);
+        pinIn.setSingleLine();
+        pinIn.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pinIn.setHint("Optional PIN");
+        pinIn.setText(Prefs.hostPin(this));
+        pinIn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
+        Button saveHost = new Button(this);
+        saveHost.setText("Save");
+        saveHost.setOnClickListener(v -> {
+            try { Prefs.setHostPort(this, Integer.parseInt(portIn.getText().toString().trim())); }
+            catch (Exception ignored) { }
+            Prefs.setHostPin(this, pinIn.getText().toString());
+            hostHint.setText("Serves GET /status on port " + Prefs.hostPort(this)
+                    + " so tethered devices (Screenmate, macOS, Windows) can display this phone's 5G/LTE bars and bands.");
+            if (Prefs.hostEnabled(this) || Prefs.enabled(this)) ModemService.start(this);
+        });
+        hostCfgRow.addView(portIn);
+        hostCfgRow.addView(pinIn);
+        hostCfgRow.addView(saveHost);
+        root.addView(hostCfgRow);
 
         refreshIconRows();
 

@@ -20,6 +20,7 @@ One shared Rust core ([`core/`](core/)) + thin C-ABI/JNI bridge ([`ffi/`](ffi/))
 | **Netgear AirCard / Nighthawk** | Nighthawk M8 Pro (MR8400), AC791L, AC815S, M1 (MR1100), M2 (MR2100), M6/M7, LM1200 | HTTP/HTTPS (`/api/model.json`) | Auto gateway IP (overridable), admin password | **Tested on M8 Pro** (other models untested) |
 | **Inseego MiFi** | MiFi 8800L, M2100, M3100 | HTTP/HTTPS (`/srv/status`) | Auto gateway IP (overridable), optional admin password | **Untested** (parser unit-tested) |
 | **GL.iNet 4.x** | Mudi 7 (GL-E5800), Mudi V2, Puli AX, Spitz AX | HTTP/HTTPS JSON-RPC 2.0 (`/rpc`, `modem.get_status`) | Auto gateway IP (overridable), username, admin password | **Untested** (MD5-crypt & parser unit-tested) |
+| **Modem Status Host** | Any Android phone running Modem Status in Host mode | HTTP (`GET /status`, default port `8765`) | Auto gateway IP (overridable), port, optional PIN | **Untested** (parser unit-tested) |
 | **Quectel USB Modem** | EM12-G, EM160R-GL, RM502Q, RM520N, EG25-G | USB bulk AT interface (VID `0x2c7c`) | Auto-detected (zero-config), optional AT interface override | **Untested** (AT parser unit-tested) |
 | **Demo (Simulator)** | Built-in test simulator | None | None | **Tested** |
 

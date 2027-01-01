@@ -53,6 +53,20 @@ public final class Prefs {
         sp(c).edit().putInt("poll_seconds", Math.max(2, Math.min(300, s))).apply();
     }
 
+    public static boolean hostEnabled(Context c) { return sp(c).getBoolean("host_enabled", false); }
+    public static void setHostEnabled(Context c, boolean v) { sp(c).edit().putBoolean("host_enabled", v).apply(); }
+
+    public static int hostPort(Context c) {
+        int p = sp(c).getInt("host_port", 8765);
+        return (p >= 1024 && p <= 65535) ? p : 8765;
+    }
+    public static void setHostPort(Context c, int p) {
+        if (p >= 1024 && p <= 65535) sp(c).edit().putInt("host_port", p).apply();
+    }
+
+    public static String hostPin(Context c) { return sp(c).getString("host_pin", ""); }
+    public static void setHostPin(Context c, String pin) { sp(c).edit().putString("host_pin", pin != null ? pin.trim() : "").apply(); }
+
     public static List<Profile> profiles(Context c) {
         SharedPreferences prefs = sp(c);
         String raw = prefs.getString("profiles_json", null);

@@ -11,8 +11,21 @@ mod tests {
     use crate::matcher::{resolve_host, select_candidates, PlatformEnv};
     use crate::model::{bars_from_rsrp, ServiceType};
     use crate::profile::{Profile, TriggerType};
-    use crate::providers::{glinet, inseego, netgear, quectel_at};
+    use crate::providers::{glinet, host, inseego, netgear, quectel_at};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn test_host_provider_parse() {
+        let json = r#"{"connected":true,"tech":"5G","bars":4,"maxBars":4,"rsrp":-86,"rsrq":-9,"sinr":18.0,"primaryBand":"n77","caBands":["n77","B66"],"carrier":"Verizon","batteryPct":85,"charging":true,"deviceName":"Pixel 9 Pro"}"#;
+        let s = host::parse(json).unwrap();
+        assert!(s.connected);
+        assert_eq!(s.tech, "5G");
+        assert_eq!(s.bars, 4);
+        assert_eq!(s.max_bars, 4);
+        assert!(s.details.contains("4/4 bars"));
+        assert_eq!(s.primary_band.as_deref(), Some("n77"));
+        assert_eq!(s.carrier.as_deref(), Some("Verizon"));
+    }
 
     #[test]
     fn test_bars_and_service_types() {
