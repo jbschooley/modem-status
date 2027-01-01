@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>ModemStatus</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>tech.bitzero.modemstatus</string>
     <key>CFBundleName</key>

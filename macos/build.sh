@@ -38,5 +38,29 @@ swiftc \
     -framework Security \
     -o "$APP_DIR/Contents/MacOS/ModemStatus"
 
-ls -lh "$APP_DIR/Contents/MacOS/ModemStatus"
+# Generate macOS AppIcon.icns from our 512x512 store icon (rounded squircle mask for macOS)
+SRC_ICON="$ROOT/android/store/icon_512x512.png"
+if [ -f "$SRC_ICON" ]; then
+    echo "==> Generating AppIcon.icns..."
+    ICONSET="$ROOT/target/AppIcon.iconset"
+    rm -rf "$ICONSET"
+    mkdir -p "$ICONSET"
+    for sz in 16 32 128 256 512; do
+        sips -z "$sz" "$sz" "$SRC_ICON" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+        sz2=$((sz * 2))
+        if [ "$sz2" -le 512 ]; then
+            sips -z "$sz2" "$sz2" "$SRC_ICON" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+        else
+            cp "$SRC_ICON" "$ICONSET/icon_${sz}x${sz}@2x.png"
+        fi
+    done
+    iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/AppIcon.icns"
+    rm -rf "$ICONSET"
+fi
+
+echo "==> Code signing $APP_DIR..."
+codesign --force --deep --sign "${MACOS_SIGN_IDENTITY:--}" "$APP_DIR"
+codesign --verify --deep --strict "$APP_DIR"
+
+ls -lh "$APP_DIR/Contents/MacOS/ModemStatus" "$APP_DIR/Contents/Resources/AppIcon.icns"
 echo "==> Built $APP_DIR"
