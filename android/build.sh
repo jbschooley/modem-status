@@ -103,6 +103,11 @@ echo "==> Signing APK..."
 "$BUILD_TOOLS/apksigner" verify "$ROOT/modem-status.apk"
 
 # --- Build Play Store Android App Bundle (.aab) ---
+if [ "${SKIP_AAB:-0}" = "1" ]; then
+    ls -lh "$ROOT/modem-status.apk"
+    exit 0
+fi
+
 BUNDLETOOL_JAR="${BUNDLETOOL_JAR:-$HOME/.cache/bundletool-all-1.18.1.jar}"
 if ! command -v bundletool >/dev/null 2>&1 && [ ! -f "$BUNDLETOOL_JAR" ]; then
     echo "==> Downloading bundletool 1.18.1..."

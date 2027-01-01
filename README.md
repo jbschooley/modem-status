@@ -48,3 +48,7 @@ Requires Rust + Xcode Command Line Tools (`swiftc`):
 2. Register it in [`core/src/providers/mod.rs`](core/src/providers/mod.rs) — it immediately appears in both the Android and macOS UIs with zero platform-specific UI code.
 3. Add a unit test in [`core/src/lib.rs`](core/src/lib.rs) using a real (redacted) response payload and run `cargo test --workspace`.
 4. Update the **Supported Devices** table above.
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE).
