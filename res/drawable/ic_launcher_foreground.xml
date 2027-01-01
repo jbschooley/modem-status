@@ -5,17 +5,17 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Evenly spaced concentric radio waves centered at (45, 47) -->
+    <!-- Tightly & evenly spaced concentric radio waves centered at (45, 47) -->
     <path
         android:pathData="M45,43.8 A3.2,3.2 0 1,1 44.99,43.8 Z"
         android:fillColor="#FF38BDF8" />
     <path
-        android:pathData="M34.5,47 A10.5,10.5 0 0,1 45,36.5"
+        android:pathData="M37.0,47 A8.0,8.0 0 0,1 45,39.0"
         android:strokeColor="#FF38BDF8"
         android:strokeWidth="3.6"
         android:strokeLineCap="round" />
     <path
-        android:pathData="M25.4,47 A19.6,19.6 0 0,1 45,27.4"
+        android:pathData="M30.4,47 A14.6,14.6 0 0,1 45,32.4"
         android:strokeColor="#8C38BDF8"
         android:strokeWidth="3.6"
         android:strokeLineCap="round" />
