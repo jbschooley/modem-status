@@ -38,12 +38,13 @@ LIB_DIR="$BUILD_DIR/lib"
 rm -rf "$BUILD_DIR"
 mkdir -p "$CLASSES_DIR" "$DEX_DIR" "$BUILD_DIR/gen" "$LIB_DIR/arm64-v8a"
 
-echo "==> Building Rust modem-status-ffi for aarch64-linux-android..."
+echo "==> Building Rust modem-status-ffi for aarch64-linux-android (16 KB page-aligned)..."
 (
     cd "$ROOT"
     export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android30-clang"
     export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
     export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android30-clang"
+    export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
     cargo build --release -p modem-status-ffi --target aarch64-linux-android
 )
 cp "$ROOT/target/aarch64-linux-android/release/libmodem_status_ffi.so" "$LIB_DIR/arm64-v8a/"
@@ -52,13 +53,13 @@ VERSION_CODE="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
 VERSION_NAME="$(git -C "$ROOT" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
 [ -n "$VERSION_NAME" ] || VERSION_NAME="0.2.0"
 
-echo "==> Compiling resources and linking manifest with aapt2 (v$VERSION_NAME / $VERSION_CODE)..."
+echo "==> Compiling resources and linking manifest with aapt2 (v$VERSION_NAME / $VERSION_CODE, targetSdk 35)..."
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$BUILD_DIR/res.zip"
 "$BUILD_TOOLS/aapt2" link \
     --manifest AndroidManifest.xml \
     -I "$PLATFORM_JAR" \
     --min-sdk-version 30 \
-    --target-sdk-version 34 \
+    --target-sdk-version 35 \
     --version-code "$VERSION_CODE" \
     --version-name "$VERSION_NAME" \
     --java "$BUILD_DIR/gen" \
@@ -73,10 +74,11 @@ echo "==> Converting bytecode to DEX..."
 "$BUILD_TOOLS/d8" --min-api 30 --lib "$PLATFORM_JAR" --output "$DEX_DIR" \
     $(find "$CLASSES_DIR" -name '*.class')
 
-echo "==> Packaging classes.dex and libmodem_status_ffi.so (uncompressed, 4KB-aligned)..."
+echo "==> Packaging APK (classes.dex + 16 KB aligned libmodem_status_ffi.so)..."
 (cd "$DEX_DIR" && zip -q "$BUILD_DIR/unaligned.apk" classes.dex)
 (cd "$BUILD_DIR" && zip -q -0 "$BUILD_DIR/unaligned.apk" lib/arm64-v8a/libmodem_status_ffi.so)
-"$BUILD_TOOLS/zipalign" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
+"$BUILD_TOOLS/zipalign" -f -P 16 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk" 2>/dev/null \
+    || "$BUILD_TOOLS/zipalign" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
 
 KEYSTORE="${KEYSTORE:-$ROOT/debug.keystore}"
 KEYSTORE_PASS="${KEYSTORE_PASS:-android}"
@@ -98,6 +100,49 @@ echo "==> Signing APK..."
     --key-pass "pass:$KEYSTORE_PASS" \
     --out "$ROOT/modem-status.apk" \
     "$BUILD_DIR/aligned.apk"
-
 "$BUILD_TOOLS/apksigner" verify "$ROOT/modem-status.apk"
-ls -lh "$ROOT/modem-status.apk"
+
+# --- Build Play Store Android App Bundle (.aab) ---
+BUNDLETOOL_JAR="${BUNDLETOOL_JAR:-$HOME/.cache/bundletool-all-1.18.1.jar}"
+if ! command -v bundletool >/dev/null 2>&1 && [ ! -f "$BUNDLETOOL_JAR" ]; then
+    echo "==> Downloading bundletool 1.18.1..."
+    mkdir -p "$(dirname "$BUNDLETOOL_JAR")"
+    curl -sSL "https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar" -o "$BUNDLETOOL_JAR"
+fi
+
+echo "==> Building Play Store AAB (modem-status.aab)..."
+"$BUILD_TOOLS/aapt2" link \
+    --proto-format \
+    --manifest AndroidManifest.xml \
+    -I "$PLATFORM_JAR" \
+    --min-sdk-version 30 \
+    --target-sdk-version 35 \
+    --version-code "$VERSION_CODE" \
+    --version-name "$VERSION_NAME" \
+    -o "$BUILD_DIR/proto.apk" \
+    "$BUILD_DIR/res.zip"
+
+BASE_DIR="$BUILD_DIR/base"
+mkdir -p "$BASE_DIR/manifest" "$BASE_DIR/dex" "$BASE_DIR/lib/arm64-v8a"
+unzip -q "$BUILD_DIR/proto.apk" -d "$BASE_DIR/raw"
+mv "$BASE_DIR/raw/AndroidManifest.xml" "$BASE_DIR/manifest/AndroidManifest.xml"
+mv "$BASE_DIR/raw/resources.pb" "$BASE_DIR/resources.pb"
+[ -d "$BASE_DIR/raw/res" ] && mv "$BASE_DIR/raw/res" "$BASE_DIR/res"
+rm -rf "$BASE_DIR/raw"
+cp "$DEX_DIR/classes.dex" "$BASE_DIR/dex/classes.dex"
+cp "$LIB_DIR/arm64-v8a/libmodem_status_ffi.so" "$BASE_DIR/lib/arm64-v8a/"
+(cd "$BASE_DIR" && zip -q -r "$BUILD_DIR/base.zip" .)
+
+rm -f "$ROOT/modem-status.aab"
+if command -v bundletool >/dev/null 2>&1; then
+    bundletool build-bundle --modules="$BUILD_DIR/base.zip" --output="$ROOT/modem-status.aab"
+else
+    java -jar "$BUNDLETOOL_JAR" build-bundle --modules="$BUILD_DIR/base.zip" --output="$ROOT/modem-status.aab"
+fi
+
+echo "==> Signing AAB..."
+jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+    -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
+    "$ROOT/modem-status.aab" "$KEY_ALIAS" >/dev/null
+
+ls -lh "$ROOT/modem-status.apk" "$ROOT/modem-status.aab"
