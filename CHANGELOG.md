@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5
+- Added `maxBars` support (3–5 bars) across Rust core, Android, and macOS so 4-bar devices display full bars accurately.
+- Added cross-platform USB device picker when tapping/clicking **Use current** with multiple USB devices attached (known modem vendors sorted first).
+- Remembered per-trigger draft values when switching trigger types on both Android and macOS.
+- macOS: added `NSLocationUsageDescription` + `CoreLocation` authorization for Wi-Fi SSID/BSSID triggers and `IOUSBHostDevice` support for Apple Silicon USB detection.
+
 ## 0.2.4
 - macOS: opening ModemStatus from Spotlight or `/Applications` while already running now opens the Settings window (so Settings remains accessible when the menu-bar icon is hidden in idle mode, while boot/login stays silent).
 
