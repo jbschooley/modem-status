@@ -1,5 +1,5 @@
-# Builds the signed APK. A pushed v* tag also publishes it as a GitHub release; a manual run only builds,
-# to check the pipeline without releasing.
+# Tests the shared Rust core, then builds signed Android APK and native macOS .app.
+# A pushed v* tag publishes both artifacts as a GitHub Release.
 name: Release
 
 on:
@@ -11,47 +11,93 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  core-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust unit tests
+        run: cargo test --workspace
+
+  android:
+    needs: core-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # build.sh numbers the version by commit count and names it by tag
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Android SDK packages
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" > /dev/null
+      - name: Android SDK & NDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" "ndk;27.2.12479018" > /dev/null
 
-      - name: Unit tests
-        run: ./build.sh test
-
-      - name: Build and sign
+      - name: Build and sign APK
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          KEY_ALIAS: modemstatus # not secret; as a secret, GitHub would mask the word in every log line
+          KEY_ALIAS: modemstatus
         run: |
           [ -n "$KEYSTORE_B64" ] || { echo "KEYSTORE_B64 secret is not set"; exit 1; }
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
-          KEYSTORE="$RUNNER_TEMP/release.p12" ./build.sh
+          KEYSTORE="$RUNNER_TEMP/release.p12" ./android/build.sh
           rm -f "$RUNNER_TEMP/release.p12"
           sha256sum modem-status.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: modem-status
+          name: modem-status-android
           path: modem-status.apk
 
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+  macos:
+    needs: core-test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Build native macOS menu-bar app
+        run: |
+          MACOS_ARCH=arm64 ./macos/build.sh
+          ditto -c -k --sequesterRsrc --keepParent ModemStatus.app ModemStatus-macos-arm64.zip
+          shasum -a 256 ModemStatus-macos-arm64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modem-status-macos
+          path: ModemStatus-macos-arm64.zip
+
+  release:
+    needs: [android, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${GITHUB_REF_NAME#v}"
           awk -v v="$VER" '/^## /{p = ($2 == v)} p && !/^## /' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "CHANGELOG.md has no section for $VER"; exit 1; }
-          gh release create "$GITHUB_REF_NAME" modem-status.apk --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" \
+            dist/modem-status-android/modem-status.apk \
+            dist/modem-status-macos/ModemStatus-macos-arm64.zip \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --verify-tag

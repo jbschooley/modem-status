@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+- Migrated all modem providers, trigger matching, and HTTP/HTTPS client (with self-signed router certificate support) into a shared Rust core (`core/`) + thin C-ABI/JNI bridge (`ffi/`).
+- Migrated the Android app (`android/`) to use the shared Rust core via `libmodem_status_ffi.so`.
+- Added native macOS menu-bar tray app (`macos/`, Swift + AppKit/SwiftUI) sharing the exact same Rust core, providers, profiles, and icon styles.
+
 ## 0.1.3
 - Fixed dual status-bar icons collapsing into a single icon by assigning distinct notification group keys (`modem_primary` / `modem_secondary`).
 - Ignored VPN and internal cellular (`rmnet`) gateways in `TriggerMatcher` so LAN Wi-Fi/Ethernet/USB gateways are always selected first.

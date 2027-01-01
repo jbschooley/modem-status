@@ -1,5 +1,8 @@
 build/
+target/
 *.apk
+*.dmg
+*.app/
 *.idsig
 *.keystore
 *.p12

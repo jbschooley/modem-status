@@ -1,0 +1,231 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var settings = AppSettings.shared
+    @State private var selectedProfileId: String?
+    @State private var testOutput: String = ""
+    @State private var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
+
+    private let providers = RustBridge.providers()
+    private let pollOptions = [2, 3, 5, 10, 15, 30, 60]
+    private let triggerOptions: [(String, String)] = [
+        ("auto", "Auto / Fallback"),
+        ("gateway", "Gateway IP"),
+        ("ssid", "Wi-Fi SSID"),
+        ("bssid", "Wi-Fi BSSID"),
+        ("usb", "USB Device (VID[:PID])"),
+    ]
+
+    var body: some View {
+        TabView {
+            profilesTab
+                .tabItem { Label("Profiles", systemImage: "antenna.radiowaves.left.and.right") }
+            generalTab
+                .tabItem { Label("General", systemImage: "gearshape") }
+        }
+        .padding(14)
+        .frame(width: 620, height: 460)
+        .onAppear {
+            if selectedProfileId == nil {
+                selectedProfileId = settings.profiles.first?.id
+            }
+        }
+    }
+
+    private var profilesTab: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                List(selection: $selectedProfileId) {
+                    ForEach(settings.profiles) { p in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name.isEmpty ? "Unnamed" : p.name)
+                                .fontWeight(.medium)
+                                .opacity(p.enabled ? 1.0 : 0.5)
+                            Text(p.triggerType.uppercased() + (p.triggerValue.isEmpty ? "" : ": \(p.triggerValue)"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        .tag(p.id)
+                    }
+                    .onMove { from, to in
+                        settings.profiles.move(fromOffsets: from, toOffset: to)
+                    }
+                }
+                .listStyle(.bordered)
+
+                HStack {
+                    Button(action: addProfile) { Image(systemName: "plus") }
+                    Button(action: duplicateSelected) { Image(systemName: "doc.on.doc") }
+                        .disabled(selectedProfileId == nil)
+                    Button(action: deleteSelected) { Image(systemName: "minus") }
+                        .disabled(settings.profiles.count <= 1 || selectedProfileId == nil)
+                    Spacer()
+                }
+            }
+            .frame(width: 210)
+
+            if let idx = settings.profiles.firstIndex(where: { $0.id == selectedProfileId }) {
+                profileEditor(index: idx)
+            } else {
+                Text("Select a profile to edit")
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func profileEditor(index: Int) -> some View {
+        let prov = providers.first(where: { $0.id == settings.profiles[index].providerId }) ?? providers.first
+        return Form {
+            TextField("Profile name", text: $settings.profiles[index].name)
+            Toggle("Enabled", isOn: $settings.profiles[index].enabled)
+
+            Picker("Trigger", selection: $settings.profiles[index].triggerType) {
+                ForEach(triggerOptions, id: \.0) { id, label in
+                    Text(label).tag(id)
+                }
+            }
+            if settings.profiles[index].triggerType != "auto" {
+                HStack {
+                    TextField("Trigger value", text: $settings.profiles[index].triggerValue)
+                    Button("Use current") {
+                        fillCurrentTrigger(index: index)
+                    }
+                }
+            }
+
+            Picker("Provider", selection: $settings.profiles[index].providerId) {
+                ForEach(providers, id: \.id) { p in
+                    Text(p.name + (p.tested ? "" : " (untested)")).tag(p.id)
+                }
+            }
+
+            if let p = prov {
+                ForEach(p.fields, id: \.key) { field in
+                    let binding = Binding<String>(
+                        get: { settings.profiles[index].config[field.key] ?? field.defaultValue },
+                        set: { settings.profiles[index].config[field.key] = $0 }
+                    )
+                    if field.fieldType == "PASSWORD" {
+                        SecureField(field.label, text: binding, prompt: Text(field.hint))
+                    } else {
+                        TextField(field.label, text: binding, prompt: Text(field.hint))
+                    }
+                }
+            }
+
+            HStack {
+                Button("Test profile now") {
+                    let prof = settings.profiles[index]
+                    testOutput = "Polling…"
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let snap = RustBridge.pollProfile(profile: prof, env: MacEnv.capture())
+                        DispatchQueue.main.async {
+                            if let s = snap {
+                                testOutput = "\(s.title)\n\(s.details)"
+                            } else {
+                                testOutput = "No response"
+                            }
+                        }
+                    }
+                }
+                Spacer()
+            }
+            if !testOutput.isEmpty {
+                Text(testOutput)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var generalTab: some View {
+        Form {
+            Picker("Primary menu-bar icon", selection: $settings.primaryStyle) {
+                ForEach(IconStyle.allCases, id: \.self) { st in
+                    Text(st.label).tag(st)
+                }
+            }
+
+            Picker("Secondary menu-bar icon", selection: Binding<String>(
+                get: { settings.secondaryStyle?.rawValue ?? "off" },
+                set: { settings.secondaryStyle = ($0 == "off") ? nil : IconStyle(rawValue: $0) }
+            )) {
+                Text("Off").tag("off")
+                ForEach(IconStyle.allCases, id: \.self) { st in
+                    Text(st.label).tag(st.rawValue)
+                }
+            }
+
+            Picker("Poll interval", selection: $settings.pollSeconds) {
+                ForEach(pollOptions, id: \.self) { sec in
+                    Text("\(sec) seconds").tag(sec)
+                }
+            }
+
+            Toggle("Hide menu-bar icon when no modem matches", isOn: $settings.hideWhenIdle)
+
+            Toggle("Launch at login", isOn: $launchAtLogin)
+                .onChange(of: launchAtLogin) { newVal in
+                    do {
+                        if newVal { try SMAppService.mainApp.register() }
+                        else { try SMAppService.mainApp.unregister() }
+                    } catch {
+                        launchAtLogin = (SMAppService.mainApp.status == .enabled)
+                    }
+                }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func addProfile() {
+        let id = "p\(Int(Date().timeIntervalSince1970 * 1000))"
+        let p = Profile(
+            id: id,
+            name: "Profile \(settings.profiles.count + 1)",
+            providerId: "netgear_aircard",
+            enabled: true,
+            triggerType: "gateway",
+            triggerValue: "",
+            config: [:]
+        )
+        settings.profiles.append(p)
+        selectedProfileId = id
+    }
+
+    private func duplicateSelected() {
+        guard let idx = settings.profiles.firstIndex(where: { $0.id == selectedProfileId }) else { return }
+        var copy = settings.profiles[idx]
+        copy.id = "p\(Int(Date().timeIntervalSince1970 * 1000))"
+        copy.name += " (copy)"
+        settings.profiles.insert(copy, at: idx + 1)
+        selectedProfileId = copy.id
+    }
+
+    private func deleteSelected() {
+        guard settings.profiles.count > 1,
+              let idx = settings.profiles.firstIndex(where: { $0.id == selectedProfileId }) else { return }
+        settings.profiles.remove(at: idx)
+        selectedProfileId = settings.profiles.first?.id
+    }
+
+    private func fillCurrentTrigger(index: Int) {
+        let env = MacEnv.capture()
+        switch settings.profiles[index].triggerType {
+        case "gateway":
+            if let gw = env.gateways.first { settings.profiles[index].triggerValue = gw }
+        case "ssid":
+            if let s = env.wifiSsid { settings.profiles[index].triggerValue = s }
+        case "bssid":
+            if let b = env.wifiBssid { settings.profiles[index].triggerValue = b }
+        case "usb":
+            if let u = env.usbIds.first { settings.profiles[index].triggerValue = u }
+        default: break
+        }
+    }
+}
