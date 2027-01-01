@@ -1,0 +1,17 @@
+Modem Status displays live cellular signal bars, radio technology (5G+, 5G, LTE+, LTE, 3G), primary & carrier-aggregation bands, and RSRP/SINR/RSRQ directly in your Android status bar from external cellular hotspots, travel routers, and USB modems.
+
+Designed for Android head units, tablets, and secondary devices tethered to an external cellular connection.
+
+Key Features:
+- Multi-profile auto-switching: configure multiple hotspots or USB modems with automatic triggers (USB VID:PID, Gateway IP, Wi-Fi SSID/BSSID, or Auto/Fallback).
+- Two independently configurable status-bar icons with 8 monochrome styles (Bars + Tech, Wide Bars, Bars + RSRP, Signal Dots, Bars only, RSRP, Band, Tech badge).
+- Clean idle behavior: hides the status-bar icon automatically when no modem is connected while waking immediately on network or USB attach.
+- Auto-detects the active LAN gateway IP by default (with optional manual override) and supports both HTTP and HTTPS (including self-signed router certificates).
+- Zero ads, zero tracking, zero analytics — all requests stay on your local LAN or USB port.
+
+Supported Devices:
+- Netgear AirCard / Nighthawk (Nighthawk 5G M8 Pro tested; AC791L, AC815S, M1/M2/M6/M7, LM1200)
+- Inseego MiFi (8800L, M2100, M3100 — untested)
+- GL.iNet 4.x routers (Mudi 7, Mudi V2, Puli AX, Spitz AX — untested)
+- Quectel USB modems via AT commands (EM06, EM12-G, RM502Q, RM520N — untested)
+- Built-in Demo / Simulator for testing icon styles without hardware

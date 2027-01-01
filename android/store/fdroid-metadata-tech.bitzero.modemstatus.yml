@@ -1,0 +1,33 @@
+Categories:
+  - Connectivity
+  - System
+License: GPL-3.0-only
+AuthorName: BitZero
+SourceCode: https://github.com/jbschooley/modem-status
+IssueTracker: https://github.com/jbschooley/modem-status/issues
+Changelog: https://github.com/jbschooley/modem-status/blob/HEAD/CHANGELOG.md
+
+AutoName: Modem Status
+
+RepoType: git
+Repo: https://github.com/jbschooley/modem-status.git
+
+Builds:
+  - versionName: 0.2.1
+    versionCode: 21
+    commit: v0.2.1
+    ndk: 27.2.12479018
+    output: modem-status.apk
+    srclibs:
+      - rustup@1.27.1
+    build:
+      - export RUSTUP_HOME="$PWD/.rustup"
+      - export CARGO_HOME="$PWD/.cargo"
+      - export PATH="$CARGO_HOME/bin:$PATH"
+      - sh $$rustup$$/rustup-init.sh -y --default-toolchain stable --profile minimal --target aarch64-linux-android
+      - SKIP_AAB=1 ./android/build.sh
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.2.1
+CurrentVersionCode: 21
