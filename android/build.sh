@@ -89,7 +89,7 @@ if [ ! -f "$KEYSTORE" ]; then
     keytool -genkeypair -v -keystore "$KEYSTORE" \
         -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
         -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-        -dname "CN=Modem Status Debug,O=BitZero,C=US" >/dev/null 2>&1
+        -dname "CN=Modem Status Debug,O=Bitzero,C=US" >/dev/null 2>&1
 fi
 
 echo "==> Signing APK..."

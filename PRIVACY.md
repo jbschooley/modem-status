@@ -2,7 +2,7 @@
 
 **Effective Date:** January 1, 2027
 
-Modem Status is an open-source utility developed by BitZero (`tech.bitzero.modemstatus`) that displays live cellular signal telemetry from external hotspots, routers, and USB modems on your own local network or USB port.
+Modem Status is an open-source utility developed by Bitzero (`tech.bitzero.modemstatus`) that displays live cellular signal telemetry from external hotspots, routers, and USB modems on your own local network or USB port.
 
 ## Data Collection & Sharing
 
