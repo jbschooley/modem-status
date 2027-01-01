@@ -1,12 +1,15 @@
 package tech.bitzero.modemstatus;
 
+import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
@@ -16,17 +19,27 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
-/** Global settings screen with visual status-bar icon style picker. */
+/**
+ * Global settings screen using native Android UI elements (ActionBar, Switch, Spinner,
+ * AlertDialog with native RadioButton rows, and selectableItemBackground ripples).
+ *
+ * Supports 2 independent status-bar icons, each with the same display options
+ * (and an additional "Off" option at the top of the 2nd icon's list).
+ */
 public final class SettingsActivity extends Activity {
     private float dp;
     private int pad;
-    private ImageView stylePreviewPrimary, stylePreviewBadge;
-    private TextView styleSelectedLabel;
+    private ImageView primaryPreview, secondaryPreview;
+    private TextView primaryLabel, secondaryLabel;
     private EditText pollInput;
 
     @Override protected void onCreate(Bundle b) {
@@ -34,31 +47,11 @@ public final class SettingsActivity extends Activity {
         dp = getResources().getDisplayMetrics().density;
         pad = Math.round(16 * dp);
 
-        LinearLayout outer = new LinearLayout(this);
-        outer.setOrientation(LinearLayout.VERTICAL);
-
-        // Top bar
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(Color.rgb(28, 30, 34));
-        topBar.setPadding(pad / 2, pad * 3 / 4, pad / 2, pad * 3 / 4);
-
-        TextView back = new TextView(this);
-        back.setText("←");
-        back.setTextColor(Color.WHITE);
-        back.setTextSize(22);
-        back.setPadding(pad / 2, 0, pad, 0);
-        back.setOnClickListener(v -> { savePollInterval(); finish(); });
-        topBar.addView(back);
-
-        TextView title = new TextView(this);
-        title.setText("Settings");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(20);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        topBar.addView(title);
-        outer.addView(topBar);
+        ActionBar ab = getActionBar();
+        if (ab != null) {
+            ab.setDisplayHomeAsUpEnabled(true);
+            ab.setTitle("Settings");
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -67,7 +60,6 @@ public final class SettingsActivity extends Activity {
         // Service toggles
         Switch enable = new Switch(this);
         enable.setText("Show status-bar signal notification");
-        enable.setTextSize(16);
         enable.setPadding(0, pad / 3, 0, pad / 2);
         enable.setChecked(Prefs.enabled(this));
         enable.setOnCheckedChangeListener((v, on) -> {
@@ -79,82 +71,29 @@ public final class SettingsActivity extends Activity {
 
         Switch boot = new Switch(this);
         boot.setText("Start automatically on boot");
-        boot.setTextSize(16);
-        boot.setPadding(0, pad / 3, 0, pad);
+        boot.setPadding(0, pad / 3, 0, pad * 3 / 4);
         boot.setChecked(Prefs.startOnBoot(this));
         boot.setOnCheckedChangeListener((v, on) -> Prefs.setStartOnBoot(this, on));
         root.addView(boot);
 
-        // Visual Status-bar icon style selector
-        root.addView(sectionHeading("Status-bar icon style"));
+        root.addView(divider());
 
-        LinearLayout styleCard = new LinearLayout(this);
-        styleCard.setOrientation(LinearLayout.HORIZONTAL);
-        styleCard.setGravity(Gravity.CENTER_VERTICAL);
-        styleCard.setPadding(pad * 3 / 4, pad * 2 / 3, pad * 3 / 4, pad * 2 / 3);
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(Color.argb(26, 128, 128, 128));
-        cardBg.setCornerRadius(10 * dp);
-        styleCard.setBackground(cardBg);
-        styleCard.setOnClickListener(v -> showIconStyleDialog());
+        // Icon 1 row
+        root.addView(sectionHeading("Status-bar icons"));
+        primaryPreview = makeIconPreviewBox();
+        primaryLabel = new TextView(this);
+        root.addView(makeIconChoiceRow("Primary icon", primaryPreview, primaryLabel,
+                v -> showIconStyleDialog(false)));
 
-        // Simulated status-bar dark pill showing live preview of primary (+ optional second) icon
-        LinearLayout barPill = new LinearLayout(this);
-        barPill.setOrientation(LinearLayout.HORIZONTAL);
-        barPill.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(Color.rgb(18, 20, 24));
-        pillBg.setCornerRadius(8 * dp);
-        barPill.setBackground(pillBg);
-        int p6 = Math.round(6 * dp);
-        barPill.setPadding(p6, p6, p6, p6);
+        root.addView(divider());
 
-        int iconPx = Math.round(28 * dp);
-        stylePreviewPrimary = new ImageView(this);
-        stylePreviewPrimary.setLayoutParams(new LinearLayout.LayoutParams(iconPx, iconPx));
-        barPill.addView(stylePreviewPrimary);
+        // Icon 2 row (same options + "Off" at top)
+        secondaryPreview = makeIconPreviewBox();
+        secondaryLabel = new TextView(this);
+        root.addView(makeIconChoiceRow("Secondary icon", secondaryPreview, secondaryLabel,
+                v -> showIconStyleDialog(true)));
 
-        stylePreviewBadge = new ImageView(this);
-        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(iconPx, iconPx);
-        bLp.setMarginStart(Math.round(4 * dp));
-        stylePreviewBadge.setLayoutParams(bLp);
-        barPill.addView(stylePreviewBadge);
-
-        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        pillLp.setMarginEnd(pad);
-        styleCard.addView(barPill, pillLp);
-
-        LinearLayout labelCol = new LinearLayout(this);
-        labelCol.setOrientation(LinearLayout.VERTICAL);
-        labelCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        styleSelectedLabel = new TextView(this);
-        styleSelectedLabel.setTextSize(16);
-        styleSelectedLabel.setTypeface(null, android.graphics.Typeface.BOLD);
-        TextView tapHint = new TextView(this);
-        tapHint.setText("Tap to choose from all icon styles");
-        tapHint.setTextSize(13);
-        labelCol.addView(styleSelectedLabel);
-        labelCol.addView(tapHint);
-        styleCard.addView(labelCol);
-
-        TextView chevron = new TextView(this);
-        chevron.setText("▾");
-        chevron.setTextSize(20);
-        styleCard.addView(chevron);
-        root.addView(styleCard);
-
-        Switch dual = new Switch(this);
-        dual.setText("Show second status-bar icon for Band / Tech");
-        dual.setTextSize(15);
-        dual.setPadding(0, pad * 3 / 4, 0, pad / 2);
-        dual.setChecked(Prefs.dualIcon(this));
-        dual.setOnCheckedChangeListener((v, on) -> {
-            Prefs.setDualIcon(this, on);
-            refreshIconPreview();
-            if (Prefs.enabled(this)) ModemService.start(this);
-        });
-        root.addView(dual);
+        root.addView(divider());
 
         // When disconnected / idle behavior
         root.addView(sectionHeading("When nothing is connected"));
@@ -181,10 +120,12 @@ public final class SettingsActivity extends Activity {
         root.addView(discSpinner);
 
         TextView discHint = new TextView(this);
-        discHint.setText("Hide mode switches to a silent minimal channel so the status-bar icon disappears until a modem connects.");
-        discHint.setTextSize(12);
+        discHint.setText("Hide mode switches to a minimal silent channel so the status-bar icon disappears until a modem connects.");
+        discHint.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
         discHint.setPadding(0, pad / 4, 0, pad / 2);
         root.addView(discHint);
+
+        root.addView(divider());
 
         // Poll interval
         root.addView(sectionHeading("Poll interval (seconds)"));
@@ -206,79 +147,133 @@ public final class SettingsActivity extends Activity {
         pollRow.addView(applyBtn);
         root.addView(pollRow);
 
-        refreshIconPreview();
+        refreshIconRows();
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
-        outer.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        setContentView(outer);
+        setContentView(scroll);
     }
 
-    private void refreshIconPreview() {
-        StatusIcon.Style st = Prefs.iconStyle(this);
-        styleSelectedLabel.setText(st.label);
-        stylePreviewPrimary.setImageBitmap(StatusIcon.previewBitmapFor(st));
-        if (Prefs.dualIcon(this)) {
-            stylePreviewBadge.setVisibility(View.VISIBLE);
-            stylePreviewBadge.setImageBitmap(StatusIcon.badgeBitmapFor(StatusIcon.SAMPLE_SNAPSHOT));
+    @Override public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == android.R.id.home) {
+            savePollInterval();
+            finish();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    private LinearLayout makeIconChoiceRow(String title, ImageView preview, TextView subtitle, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(pad / 4, pad * 2 / 3, pad / 4, pad * 2 / 3);
+        applySelectableRipple(row);
+        row.setOnClickListener(onClick);
+
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                Math.round(34 * dp), Math.round(34 * dp));
+        ilp.setMarginEnd(pad);
+        preview.setLayoutParams(ilp);
+        row.addView(preview);
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium);
+        subtitle.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
+        textCol.addView(t);
+        textCol.addView(subtitle);
+        row.addView(textCol);
+
+        return row;
+    }
+
+    private ImageView makeIconPreviewBox() {
+        ImageView iv = new ImageView(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.rgb(18, 20, 24));
+        bg.setCornerRadius(6 * dp);
+        iv.setBackground(bg);
+        int p4 = Math.round(4 * dp);
+        iv.setPadding(p4, p4, p4, p4);
+        return iv;
+    }
+
+    private void refreshIconRows() {
+        StatusIcon.Style primary = Prefs.iconStyle(this);
+        primaryLabel.setText(primary.label);
+        primaryPreview.setImageBitmap(StatusIcon.previewBitmapFor(primary));
+
+        StatusIcon.Style secondary = Prefs.secondaryIconStyle(this);
+        if (secondary == null) {
+            secondaryLabel.setText("Off");
+            secondaryPreview.setImageDrawable(null);
+            secondaryPreview.setAlpha(0.35f);
         } else {
-            stylePreviewBadge.setVisibility(View.GONE);
+            secondaryLabel.setText(secondary.label);
+            secondaryPreview.setImageBitmap(StatusIcon.previewBitmapFor(secondary));
+            secondaryPreview.setAlpha(1f);
         }
     }
 
-    /** Visual choices menu showing each icon style rendered next to its name. */
-    private void showIconStyleDialog() {
-        StatusIcon.Style[] styles = StatusIcon.Style.values();
-        StatusIcon.Style current = Prefs.iconStyle(this);
+    /** Native AlertDialog choices menu showing each icon style rendered next to a native RadioButton. */
+    private void showIconStyleDialog(boolean isSecondary) {
+        List<StatusIcon.Style> options = new ArrayList<>();
+        if (isSecondary) options.add(null); // "Off" at top of 2nd icon list
+        options.addAll(Arrays.asList(StatusIcon.Style.values()));
+
+        StatusIcon.Style current = isSecondary ? Prefs.secondaryIconStyle(this) : Prefs.iconStyle(this);
 
         BaseAdapter adapter = new BaseAdapter() {
-            @Override public int getCount() { return styles.length; }
-            @Override public Object getItem(int pos) { return styles[pos]; }
+            @Override public int getCount() { return options.size(); }
+            @Override public Object getItem(int pos) { return options.get(pos); }
             @Override public long getItemId(int pos) { return pos; }
             @Override public View getView(int pos, View convertView, ViewGroup parent) {
-                StatusIcon.Style st = styles[pos];
+                StatusIcon.Style st = options.get(pos);
                 LinearLayout row = new LinearLayout(SettingsActivity.this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(pad, pad * 2 / 3, pad, pad * 2 / 3);
 
-                ImageView iv = new ImageView(SettingsActivity.this);
-                int sz = Math.round(34 * dp);
+                ImageView iv = makeIconPreviewBox();
+                int sz = Math.round(32 * dp);
                 LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(sz, sz);
                 ilp.setMarginEnd(pad);
                 iv.setLayoutParams(ilp);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(Color.rgb(18, 20, 24));
-                bg.setCornerRadius(7 * dp);
-                iv.setBackground(bg);
-                int p4 = Math.round(4 * dp);
-                iv.setPadding(p4, p4, p4, p4);
-                iv.setImageBitmap(StatusIcon.previewBitmapFor(st));
+                if (st != null) {
+                    iv.setImageBitmap(StatusIcon.previewBitmapFor(st));
+                } else {
+                    iv.setAlpha(0.35f);
+                }
                 row.addView(iv);
 
                 TextView tv = new TextView(SettingsActivity.this);
-                tv.setText(st.label);
-                tv.setTextSize(16);
+                tv.setText(st == null ? "Off" : st.label);
+                tv.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium);
                 tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-                if (st == current) tv.setTypeface(null, android.graphics.Typeface.BOLD);
                 row.addView(tv);
 
-                TextView check = new TextView(SettingsActivity.this);
-                check.setText(st == current ? "✓" : "");
-                check.setTextSize(18);
-                check.setTypeface(null, android.graphics.Typeface.BOLD);
-                row.addView(check);
+                RadioButton rb = new RadioButton(SettingsActivity.this);
+                rb.setChecked(st == current);
+                rb.setClickable(false);
+                rb.setFocusable(false);
+                row.addView(rb);
 
                 return row;
             }
         };
 
         new AlertDialog.Builder(this)
-                .setTitle("Choose status-bar icon style")
+                .setTitle(isSecondary ? "Secondary status-bar icon" : "Primary status-bar icon")
                 .setAdapter(adapter, (d, which) -> {
-                    Prefs.setIconStyle(this, styles[which]);
-                    refreshIconPreview();
+                    StatusIcon.Style picked = options.get(which);
+                    if (isSecondary) Prefs.setSecondaryIconStyle(this, picked);
+                    else Prefs.setIconStyle(this, picked);
+                    refreshIconRows();
                     if (Prefs.enabled(this)) ModemService.start(this);
                 })
                 .setNegativeButton("Cancel", null)
@@ -291,12 +286,27 @@ public final class SettingsActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    private void applySelectableRipple(View v) {
+        TypedValue tv = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+            v.setBackgroundResource(tv.resourceId);
+        }
+    }
+
     private TextView sectionHeading(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(15);
+        t.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
-        t.setPadding(0, pad / 2, 0, pad / 3);
+        t.setPadding(0, pad * 3 / 4, 0, pad / 3);
         return t;
+    }
+
+    private View divider() {
+        View d = new View(this);
+        d.setBackgroundColor(Color.argb(40, 128, 128, 128));
+        d.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(dp))));
+        return d;
     }
 }

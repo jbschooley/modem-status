@@ -25,8 +25,18 @@ public final class Prefs {
     }
     public static void setIconStyle(Context c, StatusIcon.Style s) { sp(c).edit().putString("icon_style", s.id).apply(); }
 
-    public static boolean dualIcon(Context c) { return sp(c).getBoolean("dual_icon", false); }
-    public static void setDualIcon(Context c, boolean v) { sp(c).edit().putBoolean("dual_icon", v).apply(); }
+    public static StatusIcon.Style secondaryIconStyle(Context c) {
+        SharedPreferences prefs = sp(c);
+        String raw = prefs.getString("secondary_icon_style", null);
+        if (raw == null) {
+            return prefs.getBoolean("dual_icon", false) ? StatusIcon.Style.BAND : null;
+        }
+        return "off".equals(raw) ? null : StatusIcon.Style.fromId(raw);
+    }
+
+    public static void setSecondaryIconStyle(Context c, StatusIcon.Style s) {
+        sp(c).edit().putString("secondary_icon_style", s == null ? "off" : s.id).apply();
+    }
 
     public static StatusIcon.DisconnectedMode disconnectedMode(Context c) {
         return StatusIcon.DisconnectedMode.fromId(

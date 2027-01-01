@@ -9,8 +9,11 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.DragEvent;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
@@ -27,20 +30,18 @@ import tech.bitzero.modemstatus.providers.Providers;
 
 /**
  * Home screen showing the priority-ordered list of modem/hotspot profiles.
- * - Tap a profile to edit it.
- * - Drag the handle (☰) to reorder priority.
- * - Tap and hold a profile to Duplicate or Delete it.
- * - Tap the top-right gear (⚙) to open Settings.
+ * Uses native Android ActionBar, OptionsMenu, Switch, PopupMenu, and drag-and-drop.
  */
 public final class MainActivity extends Activity {
     private static final int REQ_NOTIF = 1;
+    private static final int MENU_SETTINGS = 1;
 
     private float dp;
     private int pad;
     private List<Profile> profiles;
     private LinearLayout listContainer;
     private TextView statusTitle, statusSubtitle;
-    private ImageView statusIconView;
+    private ImageView statusIconPrimary, statusIconSecondary;
     private Switch masterSwitch;
     private int draggingIndex = -1;
 
@@ -54,71 +55,51 @@ public final class MainActivity extends Activity {
         dp = getResources().getDisplayMetrics().density;
         pad = Math.round(16 * dp);
 
-        LinearLayout outer = new LinearLayout(this);
-        outer.setOrientation(LinearLayout.VERTICAL);
-
-        // Top bar with Settings gear in top right
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(Color.rgb(28, 30, 34));
-        topBar.setPadding(pad, pad * 3 / 4, pad / 2, pad * 3 / 4);
-
-        TextView title = new TextView(this);
-        title.setText("Modem Status");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(20);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        topBar.addView(title);
-
-        TextView settingsBtn = new TextView(this);
-        settingsBtn.setText("⚙");
-        settingsBtn.setTextColor(Color.WHITE);
-        settingsBtn.setTextSize(24);
-        settingsBtn.setContentDescription("Settings");
-        settingsBtn.setPadding(pad / 2, pad / 4, pad / 2, pad / 4);
-        settingsBtn.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-        topBar.addView(settingsBtn);
-        outer.addView(topBar);
-
-        // Main scrollable content
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
 
-        // Live status + master switch card
+        // Live status + master switch row
         LinearLayout statusCard = new LinearLayout(this);
         statusCard.setOrientation(LinearLayout.HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
         statusCard.setPadding(pad * 3 / 4, pad * 2 / 3, pad * 3 / 4, pad * 2 / 3);
-        GradientDrawable scBg = new GradientDrawable();
-        scBg.setColor(Color.argb(28, 128, 128, 128));
-        scBg.setCornerRadius(10 * dp);
-        statusCard.setBackground(scBg);
+        applySelectableRipple(statusCard);
         statusCard.setOnClickListener(v -> refreshStatusCard());
 
-        statusIconView = new ImageView(this);
-        int iconPx = Math.round(34 * dp);
-        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(iconPx, iconPx);
-        iLp.setMarginEnd(pad * 3 / 4);
-        statusIconView.setLayoutParams(iLp);
+        LinearLayout iconPill = new LinearLayout(this);
+        iconPill.setOrientation(LinearLayout.HORIZONTAL);
+        iconPill.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable pill = new GradientDrawable();
         pill.setColor(Color.rgb(18, 20, 24));
-        pill.setCornerRadius(8 * dp);
-        statusIconView.setBackground(pill);
+        pill.setCornerRadius(6 * dp);
+        iconPill.setBackground(pill);
         int p4 = Math.round(4 * dp);
-        statusIconView.setPadding(p4, p4, p4, p4);
-        statusCard.addView(statusIconView);
+        iconPill.setPadding(p4, p4, p4, p4);
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pillLp.setMarginEnd(pad * 3 / 4);
+        iconPill.setLayoutParams(pillLp);
+
+        int iconPx = Math.round(28 * dp);
+        statusIconPrimary = new ImageView(this);
+        statusIconPrimary.setLayoutParams(new LinearLayout.LayoutParams(iconPx, iconPx));
+        iconPill.addView(statusIconPrimary);
+
+        statusIconSecondary = new ImageView(this);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(iconPx, iconPx);
+        sLp.setMarginStart(Math.round(4 * dp));
+        statusIconSecondary.setLayoutParams(sLp);
+        iconPill.addView(statusIconSecondary);
+        statusCard.addView(iconPill);
 
         LinearLayout statusTextCol = new LinearLayout(this);
         statusTextCol.setOrientation(LinearLayout.VERTICAL);
         statusTextCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         statusTitle = new TextView(this);
-        statusTitle.setTextSize(15);
-        statusTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        statusTitle.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium);
         statusSubtitle = new TextView(this);
-        statusSubtitle.setTextSize(12);
+        statusSubtitle.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
         statusTextCol.addView(statusTitle);
         statusTextCol.addView(statusSubtitle);
         statusCard.addView(statusTextCol);
@@ -133,17 +114,18 @@ public final class MainActivity extends Activity {
         statusCard.addView(masterSwitch);
         root.addView(statusCard);
 
+        root.addView(divider());
+
         // Profiles heading + gesture hint
         TextView listHead = new TextView(this);
         listHead.setText("Profiles");
-        listHead.setTextSize(18);
-        listHead.setTypeface(null, android.graphics.Typeface.BOLD);
-        listHead.setPadding(0, pad, 0, Math.round(2 * dp));
+        listHead.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium);
+        listHead.setPadding(0, pad * 3 / 4, 0, Math.round(2 * dp));
         root.addView(listHead);
 
         TextView hint = new TextView(this);
-        hint.setText("Tap to edit · Drag ☰ to reorder priority · Hold to duplicate or delete");
-        hint.setTextSize(12);
+        hint.setText("Tap to edit · Drag handle to reorder priority · Hold to duplicate or delete");
+        hint.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
         hint.setPadding(0, 0, 0, pad / 2);
         root.addView(hint);
 
@@ -152,7 +134,7 @@ public final class MainActivity extends Activity {
         root.addView(listContainer);
 
         Button addBtn = new Button(this);
-        addBtn.setText("+ Add profile");
+        addBtn.setText("Add profile");
         LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         aLp.topMargin = pad / 2;
@@ -162,9 +144,22 @@ public final class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
-        outer.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        setContentView(outer);
+        setContentView(scroll);
+    }
+
+    @Override public boolean onCreateOptionsMenu(Menu menu) {
+        MenuItem settings = menu.add(0, MENU_SETTINGS, 0, "Settings");
+        settings.setIcon(android.R.drawable.ic_menu_preferences);
+        settings.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        return true;
+    }
+
+    @Override public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == MENU_SETTINGS) {
+            startActivity(new Intent(this, SettingsActivity.class));
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
     @Override protected void onResume() {
@@ -178,21 +173,37 @@ public final class MainActivity extends Activity {
     private void refreshStatusCard() {
         TriggerMatcher.Env env = TriggerMatcher.capture(this);
         ModemSnapshot snap = ModemService.lastSnapshot;
+        StatusIcon.Style primaryStyle = Prefs.iconStyle(this);
+        StatusIcon.Style secondaryStyle = Prefs.secondaryIconStyle(this);
+
         if (!Prefs.enabled(this)) {
-            statusIconView.setImageBitmap(StatusIcon.previewBitmapFor(Prefs.iconStyle(this)));
+            statusIconPrimary.setImageBitmap(StatusIcon.previewBitmapFor(primaryStyle));
+            if (secondaryStyle != null) {
+                statusIconSecondary.setVisibility(View.VISIBLE);
+                statusIconSecondary.setImageBitmap(StatusIcon.previewBitmapFor(secondaryStyle));
+            } else {
+                statusIconSecondary.setVisibility(View.GONE);
+            }
             statusTitle.setText("Service off");
             statusSubtitle.setText("Detected: " + env.summary());
             return;
         }
         if (snap != null && snap.connected && snap.error == null) {
-            statusIconView.setImageBitmap(StatusIcon.bitmapFor(snap, Prefs.iconStyle(this)));
+            statusIconPrimary.setImageBitmap(StatusIcon.bitmapFor(snap, primaryStyle));
+            if (secondaryStyle != null) {
+                statusIconSecondary.setVisibility(View.VISIBLE);
+                statusIconSecondary.setImageBitmap(StatusIcon.bitmapFor(snap, secondaryStyle));
+            } else {
+                statusIconSecondary.setVisibility(View.GONE);
+            }
             String pName = ModemService.lastProfileName != null ? ModemService.lastProfileName + " · " : "";
             statusTitle.setText(pName + snap.title());
             statusSubtitle.setText(snap.details());
         } else {
             List<Profile> matched = TriggerMatcher.selectCandidates(profiles, env);
-            statusIconView.setImageBitmap(StatusIcon.bitmapFor(
-                    ModemSnapshot.error("Idle", "Disconnected"), Prefs.iconStyle(this)));
+            statusIconPrimary.setImageBitmap(StatusIcon.bitmapFor(
+                    ModemSnapshot.error("Idle", "Disconnected"), primaryStyle));
+            statusIconSecondary.setVisibility(View.GONE);
             statusTitle.setText(matched.isEmpty() ? "Idle (no matching profile)" : "Connecting: " + matched.get(0).name);
             statusSubtitle.setText("Detected: " + env.summary());
         }
@@ -212,23 +223,16 @@ public final class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(pad / 2, pad * 2 / 3, pad * 3 / 4, pad * 2 / 3);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(isMatched ? Color.argb(40, 66, 133, 244) : Color.argb(22, 128, 128, 128));
-            bg.setCornerRadius(10 * dp);
-            if (isMatched) bg.setStroke(Math.round(1.5f * dp), Color.argb(140, 66, 133, 244));
-            row.setBackground(bg);
-            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            rLp.bottomMargin = Math.round(8 * dp);
-            row.setLayoutParams(rLp);
+            row.setPadding(pad / 4, pad * 2 / 3, pad / 2, pad * 2 / 3);
+            applySelectableRipple(row);
 
-            // Drag handle (touch & drag immediately to reorder)
-            TextView handle = new TextView(this);
-            handle.setText("☰");
-            handle.setTextSize(20);
-            handle.setPadding(pad / 2, pad / 3, pad * 3 / 4, pad / 3);
-            handle.setAlpha(0.65f);
+            // Drag handle (native Android menu/drag icon)
+            ImageView handle = new ImageView(this);
+            handle.setImageResource(android.R.drawable.ic_menu_sort_by_size);
+            handle.setContentDescription("Reorder profile");
+            int hp = Math.round(8 * dp);
+            handle.setPadding(hp, hp, hp, hp);
+            handle.setAlpha(0.7f);
             handle.setOnTouchListener((v, ev) -> {
                 if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                     draggingIndex = index;
@@ -243,31 +247,24 @@ public final class MainActivity extends Activity {
             // Text content
             LinearLayout textCol = new LinearLayout(this);
             textCol.setOrientation(LinearLayout.VERTICAL);
+            textCol.setPadding(pad / 4, 0, pad / 4, 0);
             textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView nameView = new TextView(this);
             String title = (i + 1) + ". " + (p.name.isEmpty() ? "Unnamed profile" : p.name);
             nameView.setText(title + (p.enabled ? "" : " (disabled)"));
-            nameView.setTextSize(16);
-            nameView.setTypeface(null, android.graphics.Typeface.BOLD);
+            nameView.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium);
             if (!p.enabled) nameView.setAlpha(0.55f);
 
             ModemProvider prov = Providers.byId(p.providerId);
             TextView subView = new TextView(this);
             subView.setText(prov.name() + " · " + p.triggerSummary() + (isMatched ? " · Active" : ""));
-            subView.setTextSize(13);
+            subView.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
             if (!p.enabled) subView.setAlpha(0.55f);
 
             textCol.addView(nameView);
             textCol.addView(subView);
             row.addView(textCol);
-
-            TextView arrow = new TextView(this);
-            arrow.setText("›");
-            arrow.setTextSize(22);
-            arrow.setAlpha(0.55f);
-            arrow.setPadding(pad / 2, 0, 0, 0);
-            row.addView(arrow);
 
             // Tap to edit
             row.setOnClickListener(v -> {
@@ -286,9 +283,7 @@ public final class MainActivity extends Activity {
             row.setOnDragListener((v, event) -> {
                 switch (event.getAction()) {
                     case DragEvent.ACTION_DRAG_ENTERED:
-                        if (draggingIndex >= 0 && draggingIndex != index) {
-                            v.setAlpha(0.55f);
-                        }
+                        if (draggingIndex >= 0 && draggingIndex != index) v.setAlpha(0.5f);
                         return true;
                     case DragEvent.ACTION_DRAG_EXITED:
                         v.setAlpha(1f);
@@ -315,6 +310,7 @@ public final class MainActivity extends Activity {
             });
 
             listContainer.addView(row);
+            listContainer.addView(divider());
         }
     }
 
@@ -356,5 +352,20 @@ public final class MainActivity extends Activity {
         if (Prefs.enabled(this)) ModemService.start(this);
         renderProfileList();
         refreshStatusCard();
+    }
+
+    private void applySelectableRipple(View v) {
+        TypedValue tv = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+            v.setBackgroundResource(tv.resourceId);
+        }
+    }
+
+    private View divider() {
+        View d = new View(this);
+        d.setBackgroundColor(Color.argb(40, 128, 128, 128));
+        d.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(dp))));
+        return d;
     }
 }

@@ -1,6 +1,7 @@
 package tech.bitzero.modemstatus;
 
 import android.Manifest;
+import android.app.ActionBar;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -8,6 +9,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -26,10 +29,11 @@ import java.util.List;
 import java.util.Map;
 import tech.bitzero.modemstatus.providers.Providers;
 
-/** Dedicated edit screen for a single modem/hotspot profile. */
+/** Dedicated edit screen for a single modem/hotspot profile using native Android UI elements. */
 public final class ProfileEditActivity extends Activity {
     public static final String EXTRA_PROFILE_ID = "profile_id";
     private static final int REQ_LOC = 2;
+    private static final int MENU_SAVE = 1;
 
     private int pad;
     private float dp;
@@ -64,39 +68,12 @@ public final class ProfileEditActivity extends Activity {
                     Profile.TriggerType.GATEWAY_IP, "192.168.1.1", new LinkedHashMap<>());
         }
 
-        LinearLayout outer = new LinearLayout(this);
-        outer.setOrientation(LinearLayout.VERTICAL);
+        ActionBar ab = getActionBar();
+        if (ab != null) {
+            ab.setDisplayHomeAsUpEnabled(true);
+            ab.setTitle(isNew ? "New Profile" : "Edit Profile");
+        }
 
-        // Top bar
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(Color.rgb(28, 30, 34));
-        topBar.setPadding(pad / 2, pad * 3 / 4, pad / 2, pad * 3 / 4);
-
-        TextView back = new TextView(this);
-        back.setText("←");
-        back.setTextColor(Color.WHITE);
-        back.setTextSize(22);
-        back.setPadding(pad / 2, 0, pad, 0);
-        back.setOnClickListener(v -> finish());
-        topBar.addView(back);
-
-        TextView title = new TextView(this);
-        title.setText(isNew ? "New Profile" : "Edit Profile");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(20);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        topBar.addView(title);
-
-        Button saveTop = new Button(this);
-        saveTop.setText("Save");
-        saveTop.setOnClickListener(v -> saveAndFinish());
-        topBar.addView(saveTop);
-        outer.addView(topBar);
-
-        // Body
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
@@ -110,7 +87,6 @@ public final class ProfileEditActivity extends Activity {
 
         enabledSwitch = new Switch(this);
         enabledSwitch.setText("Profile enabled");
-        enabledSwitch.setTextSize(15);
         enabledSwitch.setPadding(0, pad / 2, 0, pad / 2);
         enabledSwitch.setChecked(profile.enabled);
         root.addView(enabledSwitch);
@@ -156,7 +132,7 @@ public final class ProfileEditActivity extends Activity {
         root.addView(triggerValueRow);
 
         triggerHint = new TextView(this);
-        triggerHint.setTextSize(12);
+        triggerHint.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
         triggerHint.setPadding(0, 0, 0, pad / 2);
         root.addView(triggerHint);
         updateTriggerUi(profile.triggerType);
@@ -185,7 +161,7 @@ public final class ProfileEditActivity extends Activity {
         root.addView(providerSpinner);
 
         providerSummary = new TextView(this);
-        providerSummary.setTextSize(13);
+        providerSummary.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
         providerSummary.setPadding(0, pad / 4, 0, pad / 3);
         root.addView(providerSummary);
 
@@ -208,11 +184,7 @@ public final class ProfileEditActivity extends Activity {
         LinearLayout previewRow = new LinearLayout(this);
         previewRow.setOrientation(LinearLayout.HORIZONTAL);
         previewRow.setGravity(Gravity.CENTER_VERTICAL);
-        previewRow.setPadding(pad * 3 / 4, pad / 2, pad * 3 / 4, pad / 2);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(26, 128, 128, 128));
-        bg.setCornerRadius(10 * dp);
-        previewRow.setBackground(bg);
+        previewRow.setPadding(pad / 2, pad / 2, pad / 2, pad / 2);
 
         iconPreview = new ImageView(this);
         int iconPx = Math.round(36 * dp);
@@ -220,8 +192,8 @@ public final class ProfileEditActivity extends Activity {
         ip.setMarginEnd(pad);
         iconPreview.setLayoutParams(ip);
         GradientDrawable pill = new GradientDrawable();
-        pill.setColor(Color.rgb(20, 22, 26));
-        pill.setCornerRadius(8 * dp);
+        pill.setColor(Color.rgb(18, 20, 24));
+        pill.setCornerRadius(6 * dp);
         iconPreview.setBackground(pill);
         int p4 = Math.round(4 * dp);
         iconPreview.setPadding(p4, p4, p4, p4);
@@ -235,9 +207,25 @@ public final class ProfileEditActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
-        outer.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        setContentView(outer);
+        setContentView(scroll);
+    }
+
+    @Override public boolean onCreateOptionsMenu(Menu menu) {
+        MenuItem save = menu.add(0, MENU_SAVE, 0, "Save");
+        save.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        return true;
+    }
+
+    @Override public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == android.R.id.home) {
+            finish();
+            return true;
+        }
+        if (item.getItemId() == MENU_SAVE) {
+            saveAndFinish();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
     private void updateTriggerUi(Profile.TriggerType tt) {
@@ -382,7 +370,7 @@ public final class ProfileEditActivity extends Activity {
     private TextView label(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(14);
+        t.setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small);
         t.setPadding(0, pad / 2, 0, 0);
         return t;
     }

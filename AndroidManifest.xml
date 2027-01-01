@@ -20,7 +20,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            android:theme="@android:style/Theme.DeviceDefault">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -30,12 +30,14 @@
         <activity
             android:name=".ProfileEditActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:label="Edit Profile"
+            android:theme="@android:style/Theme.DeviceDefault" />
 
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:label="Settings"
+            android:theme="@android:style/Theme.DeviceDefault" />
 
         <service
             android:name=".ModemService"

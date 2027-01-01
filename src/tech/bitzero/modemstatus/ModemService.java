@@ -184,8 +184,9 @@ public final class ModemService extends Service {
         String ch = (!active && hideWhenDisconnected) ? CHANNEL_IDLE : CHANNEL_ACTIVE;
         String subtitleOverride = best.error != null ? (used.name + " · " + env.summary()) : null;
         nm.notify(NOTIF_PRIMARY, buildPrimary(best, subtitleOverride, ch));
-        if (Prefs.dualIcon(this) && active) {
-            nm.notify(NOTIF_BADGE, buildBadge(best));
+        StatusIcon.Style secStyle = Prefs.secondaryIconStyle(this);
+        if (secStyle != null && active) {
+            nm.notify(NOTIF_BADGE, buildSecondary(best, secStyle));
         } else {
             nm.cancel(NOTIF_BADGE);
         }
@@ -219,14 +220,13 @@ public final class ModemService extends Service {
                 .build();
     }
 
-    private Notification buildBadge(ModemSnapshot s) {
+    private Notification buildSecondary(ModemSnapshot s, StatusIcon.Style style) {
         PendingIntent open = PendingIntent.getActivity(this, 1,
                 new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String label = (s.primaryBand != null && !s.primaryBand.isEmpty()) ? s.primaryBand : s.tech;
         return new Notification.Builder(this, CHANNEL_ACTIVE)
-                .setSmallIcon(StatusIcon.badgeIconFor(s))
-                .setContentTitle("Band: " + (label.isEmpty() ? "--" : label))
+                .setSmallIcon(StatusIcon.iconFor(s, style))
+                .setContentTitle(s.title())
                 .setContentText(s.details())
                 .setContentIntent(open)
                 .setOngoing(true)
