@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.3
+- macOS: added `AppIcon.icns` bundle icon and ad-hoc code signing (`codesign --force --deep --sign -`) to fix Apple Silicon launch errors.
+
 ## 0.2.2
 - Added GNU GPL v3.0 `LICENSE`, Fastlane store metadata (`fastlane/metadata/android/en-US/`), and `SKIP_AAB=1` flag for F-Droid source builds.
 
