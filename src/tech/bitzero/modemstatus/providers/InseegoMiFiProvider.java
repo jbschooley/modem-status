@@ -8,13 +8,14 @@ import tech.bitzero.modemstatus.Http;
 import tech.bitzero.modemstatus.Json;
 import tech.bitzero.modemstatus.ModemProvider;
 import tech.bitzero.modemstatus.ModemSnapshot;
+import tech.bitzero.modemstatus.TriggerMatcher;
 
 /**
  * Inseego / Novatel MiFi hotspots (8800L, M2100, M3100) via /srv/status.
  */
 public final class InseegoMiFiProvider implements ModemProvider {
     private static final Field[] FIELDS = {
-            new Field("host", "Hotspot IP / Host", "192.168.1.1", FieldType.TEXT, "e.g. 192.168.1.1"),
+            new Field("host", "Hotspot IP / Host (optional)", "", FieldType.TEXT, "Auto (current gateway IP)"),
             new Field("password", "Admin password (optional)", "", FieldType.PASSWORD, "Needed on some firmware")
     };
 
@@ -26,8 +27,7 @@ public final class InseegoMiFiProvider implements ModemProvider {
 
     @Override
     public ModemSnapshot poll(Context context, Map<String, String> config, Map<String, String> session) throws Exception {
-        String host = config.getOrDefault("host", "192.168.1.1").trim();
-        if (host.isEmpty()) host = "192.168.1.1";
+        String host = TriggerMatcher.resolveHost(context, config.get("host"), "192.168.1.1");
         String base = host.startsWith("http") ? host : "http://" + host;
         String cookie = session.get("cookie");
 
@@ -60,7 +60,7 @@ public final class InseegoMiFiProvider implements ModemProvider {
                 || "1".equals(connState)
                 || d.intVal("statusBarSignalBars", 0) > 0;
         int bars = d.intVal("statusBarSignalBars", -1);
-        String tech = NetgearAirCardProvider.normalizeTech(d.str("statusBarTechnology", ""));
+        ModemSnapshot.ServiceType serviceType = ModemSnapshot.ServiceType.fromRaw(d.str("statusBarTechnology", ""));
         String carrier = d.str("statusBarNetwork", "");
         Integer bat = d.optInt("statusBarBatteryPercent");
         String batState = d.str("statusBarBatteryChargingState", "");
@@ -75,7 +75,7 @@ public final class InseegoMiFiProvider implements ModemProvider {
         return new ModemSnapshot.Builder()
                 .deviceName("Inseego MiFi")
                 .connected(connected)
-                .tech(tech)
+                .serviceType(serviceType)
                 .bars(bars)
                 .rsrp(rsrp)
                 .rsrq(rsrq)

@@ -18,6 +18,7 @@ public final class ProviderTest {
     public static void main(String[] args) throws Exception {
         testBarsFromRsrp();
         testNetgearAirCard();
+        testNetgearM8Pro();
         testInseegoMiFi();
         testGlInet();
         testQuectelLteCa();
@@ -34,6 +35,15 @@ public final class ProviderTest {
         eq(2, ModemSnapshot.barsFromRsrp(-110), "rsrp -110");
         eq(1, ModemSnapshot.barsFromRsrp(-120), "rsrp -120");
         eq(0, ModemSnapshot.barsFromRsrp(-130), "rsrp -130");
+        eq(ModemSnapshot.ServiceType.NR5G_PLUS, ModemSnapshot.ServiceType.fromRaw("5GPLUS"), "5GPLUS");
+        eq(ModemSnapshot.ServiceType.NR5G_PLUS, ModemSnapshot.ServiceType.fromRaw("5G UW"), "5G UW");
+        eq(ModemSnapshot.ServiceType.NR5G, ModemSnapshot.ServiceType.fromRaw("NR5G-SA"), "NR5G-SA");
+        eq(ModemSnapshot.ServiceType.LTE_PLUS, ModemSnapshot.ServiceType.fromRaw("LTE-A"), "LTE-A");
+        eq(ModemSnapshot.ServiceType.H_PLUS, ModemSnapshot.ServiceType.fromRaw("DC-HSPA+"), "DC-HSPA+");
+        eq(ModemSnapshot.ServiceType.G3, ModemSnapshot.ServiceType.fromRaw("WCDMA"), "WCDMA");
+        eq(ModemSnapshot.ServiceType.G2, ModemSnapshot.ServiceType.fromRaw("EDGE"), "EDGE");
+        eq("10.50.0.1", TriggerMatcher.resolveHost(null, "10.50.0.1", "192.168.1.1"), "explicit host");
+        eq("192.168.1.1", TriggerMatcher.resolveHost(null, "", "192.168.1.1"), "fallback host");
     }
 
     private static void testNetgearAirCard() {
@@ -63,6 +73,33 @@ public final class ProviderTest {
         eq("Verizon", s.carrier, "netgear carrier");
         eq(82, s.batteryPct, "netgear battery");
         eq(true, s.charging, "netgear charging");
+    }
+
+    private static void testNetgearM8Pro() {
+        String json = "{"
+                + "\"general\":{\"model\":\"MR8400\",\"deviceName\":\"Nighthawk 5G M8 Pro\"},"
+                + "\"power\":{\"battChargeLevel\":100,\"charging\":false},"
+                + "\"wwan\":{"
+                + "  \"connection\":\"Connected\","
+                + "  \"registerNetworkDisplay\":\"AT&T\","
+                + "  \"currentPSserviceType\":\"5GPLUS\","
+                + "  \"signalStrength\":{\"rsrp\":-90,\"rsrq\":-11,\"bars\":4,\"sinr\":265,\"nr5gRsrp\":-90,\"nr5gRsrq\":-11,\"nr5gSinr\":265},"
+                + "  \"nr5gBandInfo\":[{\"isPcc\":true,\"band\":77,\"channel\":\"635424\",\"dlBandwidth\":\"30MHz\"},{\"isPcc\":false,\"band\":77,\"channel\":\"656736\",\"dlBandwidth\":\"80MHz\"}],"
+                + "  \"lteBandInfo\":[{\"isPcc\":true,\"band\":2,\"channel\":\"850\",\"dlBandwidth\":\"20MHz\"},{\"isPcc\":false,\"band\":30,\"channel\":\"9820\",\"dlBandwidth\":\"10MHz\"},{\"isPcc\":false,\"band\":66,\"channel\":\"66985\",\"dlBandwidth\":\"10MHz\"},{\"isPcc\":false,\"band\":1,\"channel\":\"0\",\"dlBandwidth\":\"Unknown\"}]"
+                + "},"
+                + "\"wwanadv\":{\"curBand\":\"121\"}"
+                + "}";
+        ModemSnapshot s = NetgearAirCardProvider.parse(json);
+        eq(true, s.connected, "m8 connected");
+        eq("Nighthawk 5G M8 Pro", s.deviceName, "m8 name");
+        eq("5G+", s.tech, "m8 5GPLUS -> 5G+");
+        eq(4, s.bars, "m8 bars");
+        eq(-90, s.rsrp, "m8 rsrp");
+        eq(26.5, s.sinr, "m8 sinr tenths -> 26.5");
+        eq("n77", s.primaryBand, "m8 primaryBand");
+        eq(4, s.caBands.size(), "m8 ca count (n77+B2+B30+B66, ignoring inactive B1)");
+        eq("AT&T", s.carrier, "m8 carrier");
+        eq(100, s.batteryPct, "m8 battery");
     }
 
     private static void testInseegoMiFi() {

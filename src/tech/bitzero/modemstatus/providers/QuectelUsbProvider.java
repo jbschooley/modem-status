@@ -94,7 +94,7 @@ public final class QuectelUsbProvider implements ModemProvider {
         if (carrier != null) b.carrier(carrier);
 
         String primaryBand = null;
-        String tech = "";
+        ModemSnapshot.ServiceType serviceType = ModemSnapshot.ServiceType.NONE;
         boolean connected = false;
         Integer rsrp = null, rsrq = null;
         Double sinr = null;
@@ -108,21 +108,21 @@ public final class QuectelUsbProvider implements ModemProvider {
                 String[] parts = line.substring(6).trim().replace("\"", "").split(",");
                 if (parts.length >= 17 && "LTE".equalsIgnoreCase(parts[2])) {
                     connected = true;
-                    tech = tech.isEmpty() ? "LTE" : tech;
+                    if (serviceType == ModemSnapshot.ServiceType.NONE) serviceType = ModemSnapshot.ServiceType.LTE;
                     primaryBand = "B" + parts[9].trim();
                     rsrp = parseInt(parts[13]);
                     rsrq = parseInt(parts[14]);
                     sinr = parseDouble(parts[16]);
                 } else if (parts.length >= 9 && "NR5G-NSA".equalsIgnoreCase(parts[0])) {
                     connected = true;
-                    tech = "5G";
+                    serviceType = ModemSnapshot.ServiceType.NR5G;
                     String nrBand = "n" + parts[8].trim();
                     if (primaryBand == null) primaryBand = nrBand;
                     Integer nrRsrp = parseInt(parts[4]);
                     if (nrRsrp != null) rsrp = nrRsrp;
                 } else if (parts.length >= 14 && "NR5G-SA".equalsIgnoreCase(parts[2])) {
                     connected = true;
-                    tech = "5G";
+                    serviceType = ModemSnapshot.ServiceType.NR5G;
                     primaryBand = "n" + parts[10].trim();
                     rsrp = parseInt(parts[12]);
                     rsrq = parseInt(parts[13]);
@@ -145,12 +145,9 @@ public final class QuectelUsbProvider implements ModemProvider {
                 }
             }
         }
-        if (caBands.size() > 1) {
-            if ("LTE".equals(tech)) tech = "LTE+";
-            else if ("5G".equals(tech)) tech = "5G+";
-        }
+        if (caBands.size() > 1) serviceType = serviceType.withCarrierAggregation();
 
-        return b.connected(connected).tech(tech).rsrp(rsrp).rsrq(rsrq).sinr(sinr)
+        return b.connected(connected).serviceType(serviceType).rsrp(rsrp).rsrq(rsrq).sinr(sinr)
                 .primaryBand(primaryBand).caBands(caBands).build();
     }
 

@@ -10,6 +10,7 @@ import tech.bitzero.modemstatus.Http;
 import tech.bitzero.modemstatus.Json;
 import tech.bitzero.modemstatus.ModemProvider;
 import tech.bitzero.modemstatus.ModemSnapshot;
+import tech.bitzero.modemstatus.TriggerMatcher;
 
 /**
  * GL.iNet 4.x cellular routers/hotspots (Mudi 7 GL-E5800, Mudi V2, Puli AX, Spitz AX)
@@ -19,7 +20,7 @@ public final class GlInetProvider implements ModemProvider {
     private static final String ITOA64 = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
     private static final Field[] FIELDS = {
-            new Field("host", "Router IP / Host", "192.168.8.1", FieldType.TEXT, "Default 192.168.8.1"),
+            new Field("host", "Router IP / Host (optional)", "", FieldType.TEXT, "Auto (current gateway IP)"),
             new Field("username", "Username", "root", FieldType.TEXT, "Default root"),
             new Field("password", "Admin password", "", FieldType.PASSWORD, "Router admin password")
     };
@@ -32,8 +33,7 @@ public final class GlInetProvider implements ModemProvider {
 
     @Override
     public ModemSnapshot poll(Context context, Map<String, String> config, Map<String, String> session) throws Exception {
-        String host = config.getOrDefault("host", "192.168.8.1").trim();
-        if (host.isEmpty()) host = "192.168.8.1";
+        String host = TriggerMatcher.resolveHost(context, config.get("host"), "192.168.8.1");
         String rpcUrl = (host.startsWith("http") ? host : "http://" + host) + "/rpc";
         String user = config.getOrDefault("username", "root").trim();
         if (user.isEmpty()) user = "root";
@@ -131,7 +131,7 @@ public final class GlInetProvider implements ModemProvider {
 
         String carrier = firstNonEmpty(m.str("operator", ""), m.str("carrier", ""), m.str("isp", ""));
         String rawTech = firstNonEmpty(m.str("network_type", ""), m.str("type", ""), m.str("rat", ""));
-        String tech = NetgearAirCardProvider.normalizeTech(rawTech);
+        ModemSnapshot.ServiceType serviceType = ModemSnapshot.ServiceType.fromRaw(rawTech);
 
         Integer rsrp = firstInt(m, "rsrp");
         Integer rsrq = firstInt(m, "rsrq");
@@ -159,10 +159,7 @@ public final class GlInetProvider implements ModemProvider {
                 }
             }
         }
-        if (caBands.size() > 1) {
-            if ("LTE".equals(tech)) tech = "LTE+";
-            else if ("5G".equals(tech)) tech = "5G+";
-        }
+        if (caBands.size() > 1) serviceType = serviceType.withCarrierAggregation();
         if (!connected && (rsrp != null || bars > 0)) connected = true;
 
         String simSlot = m.str("sim_slot", "");
@@ -173,7 +170,7 @@ public final class GlInetProvider implements ModemProvider {
         return new ModemSnapshot.Builder()
                 .deviceName(model)
                 .connected(connected)
-                .tech(tech)
+                .serviceType(serviceType)
                 .bars(bars)
                 .rsrp(rsrp)
                 .rsrq(rsrq)

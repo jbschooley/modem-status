@@ -9,27 +9,27 @@ import tech.bitzero.modemstatus.Http;
 import tech.bitzero.modemstatus.Json;
 import tech.bitzero.modemstatus.ModemProvider;
 import tech.bitzero.modemstatus.ModemSnapshot;
+import tech.bitzero.modemstatus.TriggerMatcher;
 
 /**
- * Netgear AirCard / Jetpack hotspots exposing /api/model.json
- * (AC791L, AC815S, Nighthawk M1/MR1100, M2/MR2100, LM1200).
+ * Netgear AirCard / Nighthawk hotspots exposing /api/model.json
+ * (Nighthawk M8 Pro/MR8400, AC791L, AC815S, M1/MR1100, M2/MR2100, M6/M7, LM1200).
  */
 public final class NetgearAirCardProvider implements ModemProvider {
     private static final Field[] FIELDS = {
-            new Field("host", "Hotspot IP / Host", "192.168.1.1", FieldType.TEXT, "e.g. 192.168.1.1"),
-            new Field("password", "Admin password (optional)", "", FieldType.PASSWORD, "Leave blank if unauthenticated")
+            new Field("host", "Hotspot IP / Host (optional)", "", FieldType.TEXT, "Auto (current gateway IP)"),
+            new Field("password", "Admin password", "", FieldType.PASSWORD, "Required on M8 Pro; blank if unauthenticated")
     };
 
     @Override public String id() { return "netgear_aircard"; }
-    @Override public String name() { return "Netgear AirCard / Jetpack (model.json)"; }
-    @Override public String summary() { return "AC791L, AC815S, Nighthawk M1/M2, LM1200 via /api/model.json"; }
-    @Override public boolean tested() { return false; }
+    @Override public String name() { return "Netgear AirCard / Nighthawk (model.json)"; }
+    @Override public String summary() { return "Nighthawk M8 Pro (tested), AC791L, AC815S, M1/M2/M6/M7, LM1200"; }
+    @Override public boolean tested() { return true; }
     @Override public Field[] fields() { return FIELDS; }
 
     @Override
     public ModemSnapshot poll(Context context, Map<String, String> config, Map<String, String> session) throws Exception {
-        String host = config.getOrDefault("host", "192.168.1.1").trim();
-        if (host.isEmpty()) host = "192.168.1.1";
+        String host = TriggerMatcher.resolveHost(context, config.get("host"), "192.168.1.1");
         String base = host.startsWith("http") ? host : "http://" + host;
         String cookie = session.get("cookie");
 
@@ -37,25 +37,42 @@ public final class NetgearAirCardProvider implements ModemProvider {
         if (resp.cookies != null) session.put("cookie", resp.cookies);
 
         String pass = config.getOrDefault("password", "");
-        if ((resp.code == 401 || resp.code == 403 || !resp.body.trim().startsWith("{")) && !pass.isEmpty()) {
-            // Attempt AirCard form login using session secToken if present
-            Http.Response pre = Http.get(base + "/api/model.json", null, 4000);
-            String token = "";
-            if (pre.body.trim().startsWith("{")) {
-                Json.Obj j = Json.parseObject(pre.body);
-                Json.Obj sec = j.obj("session");
-                if (sec != null) token = sec.str("secToken", "");
+        boolean needsAuth = resp.code == 401 || resp.code == 403 || !resp.body.trim().startsWith("{");
+        String secToken = "";
+        if (!needsAuth) {
+            Json.Obj preObj = Json.parseObject(resp.body);
+            Json.Obj sec = preObj.obj("session");
+            if (sec != null) secToken = sec.str("secToken", "");
+            if (preObj.obj("wwan") == null) needsAuth = true;
+        }
+
+        if (needsAuth) {
+            if (pass.isEmpty()) {
+                return ModemSnapshot.error("Netgear", "Admin password required");
             }
-            String form = "token=" + URLEncoder.encode(token, "UTF-8")
-                    + "&ok_redirect=%2Findex.html&err_redirect=%2Findex.html&session.password="
+            if (secToken.isEmpty()) {
+                Http.Response pre = Http.get(base + "/api/model.json", session.get("cookie"), 4000);
+                if (pre.cookies != null) session.put("cookie", pre.cookies);
+                if (pre.body.trim().startsWith("{")) {
+                    Json.Obj sec = Json.parseObject(pre.body).obj("session");
+                    if (sec != null) secToken = sec.str("secToken", "");
+                }
+            }
+            String form = "token=" + URLEncoder.encode(secToken, "UTF-8")
+                    + "&err_redirect=%2Findex.html%3Floginfailed&ok_redirect=%2Findex.html&session.password="
                     + URLEncoder.encode(pass, "UTF-8");
-            Http.Response login = Http.postForm(base + "/Forms/config", form, pre.cookies, 4000);
+            Http.Response login = Http.postForm(base + "/Forms/config", form, session.get("cookie"), 4000);
             if (login.cookies != null) session.put("cookie", login.cookies);
             resp = Http.get(base + "/api/model.json?internalapi=1", session.get("cookie"), 4000);
+            if (resp.cookies != null) session.put("cookie", resp.cookies);
         }
 
         if (resp.code != 200 || !resp.body.trim().startsWith("{")) {
             return ModemSnapshot.error("Netgear", "HTTP " + resp.code);
+        }
+        if (Json.parseObject(resp.body).obj("wwan") == null) {
+            session.remove("cookie");
+            return ModemSnapshot.error("Netgear", "Login failed (check password)");
         }
         return parse(resp.body);
     }
@@ -68,26 +85,43 @@ public final class NetgearAirCardProvider implements ModemProvider {
         Json.Obj general = root.obj("general");
         Json.Obj power = root.obj("power");
 
-        String model = general != null ? general.str("model", "Netgear") : "Netgear";
+        String model = general != null ? general.str("deviceName", "") : "";
+        if (model.isEmpty()) model = general != null ? general.str("model", "Netgear") : "Netgear";
         String conn = wwan != null ? wwan.str("connection", "") : "";
         boolean connected = "Connected".equalsIgnoreCase(conn) || "Connecting".equalsIgnoreCase(conn);
         String carrier = wwan != null ? wwan.str("registerNetworkDisplay", "") : "";
 
         Json.Obj sig = wwan != null ? wwan.obj("signalStrength") : null;
-        Integer rsrp = sig != null ? sig.optInt("rsrp") : null;
-        Integer rsrq = sig != null ? sig.optInt("rsrq") : null;
-        Double sinr = sig != null ? sig.optDouble("sinr") : null;
+        Integer rsrp = sig != null ? sig.optInt("nr5gRsrp") : null;
+        if (rsrp == null || rsrp == 0) rsrp = sig != null ? sig.optInt("rsrp") : null;
+        Integer rsrq = sig != null ? sig.optInt("nr5gRsrq") : null;
+        if (rsrq == null || rsrq == 0) rsrq = sig != null ? sig.optInt("rsrq") : null;
+        Double sinr = sig != null ? sig.optDouble("nr5gSinr") : null;
+        if (sinr == null || sinr == 0.0) sinr = sig != null ? sig.optDouble("sinr") : null;
+        // Nighthawk M6/M7/M8 report SINR in tenths of a dB (e.g. 265 = 26.5 dB)
+        if (sinr != null && Math.abs(sinr) > 50.0) sinr = sinr / 10.0;
         int bars = sig != null ? sig.intVal("bars", -1) : -1;
 
         String psType = wwan != null ? wwan.str("currentPSserviceType", "") : "";
-        String tech = normalizeTech(psType);
+        if (psType.isEmpty() && wwan != null) psType = wwan.str("connectionText", "");
+        ModemSnapshot.ServiceType serviceType = ModemSnapshot.ServiceType.fromRaw(psType);
 
         String primaryBand = null;
         List<String> caBands = new ArrayList<>();
-        if (wwanAdv != null) {
+
+        // Prefer structured 5G NR and LTE band info (Nighthawk M6/M7/M8 Pro)
+        if (wwan != null) {
+            primaryBand = collectBandInfo(wwan.arr("nr5gBandInfo"), "n", primaryBand, caBands);
+            primaryBand = collectBandInfo(wwan.arr("lteBandInfo"), "B", primaryBand, caBands);
+        }
+
+        // Fallback to older AirCard wwanadv.curBand + wwanadv.ca
+        if (caBands.isEmpty() && wwanAdv != null) {
             String curBand = wwanAdv.str("curBand", "");
-            primaryBand = normalizeBand(curBand);
-            if (primaryBand != null) caBands.add(primaryBand);
+            if (!curBand.matches("\\d+")) { // ignore opaque numeric enum like "121"
+                primaryBand = normalizeBand(curBand);
+                if (primaryBand != null) caBands.add(primaryBand);
+            }
             List<Object> ca = wwanAdv.arr("ca");
             if (ca != null) {
                 for (Object rawItem : ca) {
@@ -96,8 +130,8 @@ public final class NetgearAirCardProvider implements ModemProvider {
                     if (b != null && !caBands.contains(b)) caBands.add(b);
                 }
             }
-            if (caBands.size() > 1 && "LTE".equals(tech)) tech = "LTE+";
         }
+        if (caBands.size() > 1) serviceType = serviceType.withCarrierAggregation();
 
         Integer bat = power != null ? power.optInt("battChargeLevel") : null;
         Boolean charging = power != null ? power.optBool("charging") : null;
@@ -105,7 +139,7 @@ public final class NetgearAirCardProvider implements ModemProvider {
         return new ModemSnapshot.Builder()
                 .deviceName(model)
                 .connected(connected)
-                .tech(tech)
+                .serviceType(serviceType)
                 .bars(bars)
                 .rsrp(rsrp)
                 .rsrq(rsrq)
@@ -118,15 +152,21 @@ public final class NetgearAirCardProvider implements ModemProvider {
                 .build();
     }
 
-    static String normalizeTech(String raw) {
-        if (raw == null) return "";
-        String u = raw.toUpperCase();
-        if (u.contains("5G") && (u.contains("UW") || u.contains("UC") || u.contains("+"))) return "5G+";
-        if (u.contains("5G") || u.contains("NR")) return "5G";
-        if (u.contains("LTE+") || u.contains("LTE-A") || u.contains("CA")) return "LTE+";
-        if (u.contains("LTE") || u.contains("4G")) return "LTE";
-        if (u.contains("WCDMA") || u.contains("HSPA") || u.contains("UMTS") || u.contains("3G")) return "3G";
-        return raw.trim();
+    private static String collectBandInfo(List<Object> list, String prefix, String primaryBand, List<String> caBands) {
+        if (list == null) return primaryBand;
+        for (Object item : list) {
+            if (!(item instanceof Json.Obj)) continue;
+            Json.Obj o = (Json.Obj) item;
+            Integer bandNum = o.optInt("band");
+            if (bandNum == null || bandNum <= 0) continue;
+            String chan = o.str("channel", "");
+            String bw = o.str("dlBandwidth", "");
+            if ("0".equals(chan) || "Unknown".equalsIgnoreCase(bw)) continue;
+            String label = prefix + bandNum;
+            if (primaryBand == null) primaryBand = label;
+            if (!caBands.contains(label)) caBands.add(label);
+        }
+        return primaryBand;
     }
 
     static String normalizeBand(String raw) {

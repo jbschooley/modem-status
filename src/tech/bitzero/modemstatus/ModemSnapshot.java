@@ -5,8 +5,50 @@ import java.util.List;
 
 /** Normalized cellular telemetry returned by any ModemProvider. */
 public final class ModemSnapshot {
+    /** Standardized cellular radio service types mapped by every ModemProvider. */
+    public enum ServiceType {
+        NONE(""),
+        G2("2G"),
+        G3("3G"),
+        H("H"),
+        H_PLUS("H+"),
+        LTE("LTE"),
+        LTE_PLUS("LTE+"),
+        NR5G("5G"),
+        NR5G_PLUS("5G+");
+
+        public final String badge;
+        ServiceType(String badge) { this.badge = badge; }
+
+        /** Upgrades LTE -> LTE+ or 5G -> 5G+ when carrier aggregation is active. */
+        public ServiceType withCarrierAggregation() {
+            if (this == LTE) return LTE_PLUS;
+            if (this == NR5G) return NR5G_PLUS;
+            return this;
+        }
+
+        /** Maps common modem/router service-type strings to a standard ServiceType. */
+        public static ServiceType fromRaw(String raw) {
+            if (raw == null || raw.trim().isEmpty()) return NONE;
+            String u = raw.trim().toUpperCase();
+            if ((u.contains("5G") || u.contains("NR"))
+                    && (u.contains("UW") || u.contains("UC") || u.contains("PLUS") || u.contains("+") || u.contains("CA"))) {
+                return NR5G_PLUS;
+            }
+            if (u.contains("5G") || u.contains("NR")) return NR5G;
+            if (u.contains("LTE+") || u.contains("LTE-A") || u.contains("LTE_CA") || u.contains("4G+")) return LTE_PLUS;
+            if (u.contains("LTE") || u.contains("4G")) return LTE;
+            if (u.contains("HSPA+") || u.contains("DC-HSPA") || u.equals("H+")) return H_PLUS;
+            if (u.contains("HSPA") || u.contains("HSDPA") || u.contains("HSUPA") || u.equals("H")) return H;
+            if (u.contains("WCDMA") || u.contains("UMTS") || u.contains("EVDO") || u.contains("3G")) return G3;
+            if (u.contains("EDGE") || u.contains("GPRS") || u.contains("GSM") || u.contains("2G")) return G2;
+            return NONE;
+        }
+    }
+
     public final boolean connected;
-    public final String tech;         // e.g. "5G+", "5G", "LTE+", "LTE", "3G", ""
+    public final ServiceType serviceType;
+    public final String tech;         // badge text from serviceType (e.g. "5G+", "5G", "LTE+", "LTE", "3G", "")
     public final int bars;            // 0..5, or -1 if unknown
     public final Integer rsrp;        // dBm, e.g. -88 (nullable)
     public final Integer rsrq;        // dB, e.g. -10 (nullable)
@@ -22,7 +64,8 @@ public final class ModemSnapshot {
 
     private ModemSnapshot(Builder b) {
         this.connected = b.connected;
-        this.tech = b.tech != null ? b.tech : "";
+        this.serviceType = b.serviceType != null ? b.serviceType : ServiceType.fromRaw(b.tech);
+        this.tech = this.serviceType != ServiceType.NONE ? this.serviceType.badge : (b.tech != null ? b.tech : "");
         this.bars = b.bars >= 0 ? Math.min(5, b.bars) : (b.rsrp != null ? barsFromRsrp(b.rsrp) : -1);
         this.rsrp = b.rsrp;
         this.rsrq = b.rsrq;
@@ -86,6 +129,7 @@ public final class ModemSnapshot {
 
     public static final class Builder {
         private boolean connected;
+        private ServiceType serviceType;
         private String tech;
         private int bars = -1;
         private Integer rsrp, rsrq, batteryPct;
@@ -95,6 +139,7 @@ public final class ModemSnapshot {
         private Boolean charging;
 
         public Builder connected(boolean v) { this.connected = v; return this; }
+        public Builder serviceType(ServiceType v) { this.serviceType = v; return this; }
         public Builder tech(String v) { this.tech = v; return this; }
         public Builder bars(int v) { this.bars = v; return this; }
         public Builder rsrp(Integer v) { this.rsrp = v; return this; }

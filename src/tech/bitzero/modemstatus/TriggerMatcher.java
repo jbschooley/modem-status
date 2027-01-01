@@ -92,6 +92,22 @@ public final class TriggerMatcher {
         return new Env(ssid, bssid, gateways, usbIds);
     }
 
+    /**
+     * Resolves a hotspot/router host: uses {@code configured} if non-blank, otherwise
+     * auto-detects the active network's default IPv4 gateway, falling back to {@code fallback}.
+     */
+    public static String resolveHost(Context c, String configured, String fallback) {
+        if (configured != null) {
+            String t = configured.trim();
+            if (!t.isEmpty() && !"auto".equalsIgnoreCase(t)) return t;
+        }
+        if (c != null) {
+            Env env = capture(c);
+            if (!env.gateways.isEmpty()) return env.gateways.iterator().next();
+        }
+        return fallback;
+    }
+
     private static void collectGateways(LinkProperties lp, Set<String> out) {
         if (lp == null) return;
         for (RouteInfo r : lp.getRoutes()) {
