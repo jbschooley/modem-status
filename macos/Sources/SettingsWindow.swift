@@ -55,14 +55,14 @@ struct SettingsView: View {
                 }
                 .listStyle(.bordered)
 
-                HStack {
-                    Button(action: addProfile) { Image(systemName: "plus") }
-                    Button(action: duplicateSelected) { Image(systemName: "doc.on.doc") }
-                        .disabled(selectedProfileId == nil)
-                    Button(action: deleteSelected) { Image(systemName: "minus") }
-                        .disabled(settings.profiles.count <= 1 || selectedProfileId == nil)
-                    Spacer()
-                }
+                ProfileActionBar(
+                    canRemove: settings.profiles.count > 1 && selectedProfileId != nil,
+                    canDuplicate: selectedProfileId != nil,
+                    onAdd: addProfile,
+                    onRemove: deleteSelected,
+                    onDuplicate: duplicateSelected
+                )
+                .frame(height: 22)
             }
             .frame(width: 210)
 
@@ -226,6 +226,54 @@ struct SettingsView: View {
         case "usb":
             if let u = env.usbIds.first { settings.profiles[index].triggerValue = u }
         default: break
+        }
+    }
+}
+
+/// Native macOS connected bottom-of-list segmented bar: [+][-][copy].
+private struct ProfileActionBar: NSViewRepresentable {
+    let canRemove: Bool
+    let canDuplicate: Bool
+    let onAdd: () -> Void
+    let onRemove: () -> Void
+    let onDuplicate: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let images = [
+            NSImage(systemSymbolName: "plus", accessibilityDescription: "Add profile")!,
+            NSImage(systemSymbolName: "minus", accessibilityDescription: "Delete profile")!,
+            NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: "Duplicate profile")!,
+        ]
+        let ctrl = NSSegmentedControl(images: images, trackingMode: .momentary, target: context.coordinator, action: #selector(Coordinator.clicked(_:)))
+        ctrl.segmentStyle = .smallSquare
+        ctrl.setWidth(28, forSegment: 0)
+        ctrl.setWidth(28, forSegment: 1)
+        ctrl.setWidth(28, forSegment: 2)
+        ctrl.setToolTip("Add profile", forSegment: 0)
+        ctrl.setToolTip("Delete profile", forSegment: 1)
+        ctrl.setToolTip("Duplicate profile", forSegment: 2)
+        return ctrl
+    }
+
+    func updateNSView(_ ctrl: NSSegmentedControl, context: Context) {
+        context.coordinator.parent = self
+        ctrl.setEnabled(canRemove, forSegment: 1)
+        ctrl.setEnabled(canDuplicate, forSegment: 2)
+    }
+
+    final class Coordinator: NSObject {
+        var parent: ProfileActionBar
+        init(parent: ProfileActionBar) { self.parent = parent }
+
+        @objc func clicked(_ sender: NSSegmentedControl) {
+            switch sender.selectedSegment {
+            case 0: parent.onAdd()
+            case 1: parent.onRemove()
+            case 2: parent.onDuplicate()
+            default: break
+            }
         }
     }
 }
