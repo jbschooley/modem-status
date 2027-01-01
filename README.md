@@ -14,13 +14,11 @@ Designed for Android head units, tablets, and secondary devices tethered to an e
   - **Auto / Fallback** — probes enabled fallback profiles in order and sticks to the active working modem.
   - Reacts immediately to network and USB attach/detach events.
 - **Modular provider architecture**: Every modem/hotspot family implements a single [`ModemProvider`](src/tech/bitzero/modemstatus/ModemProvider.java) interface with declarative per-device config fields (including password/auth and session cookies).
-- **Flexible status-bar display**:
-  - `Bars + Tech` (e.g. signal bars + `5G` / `LTE` in one crisp monochrome icon)
-  - `RSRP` (e.g. `-87`)
-  - `Band` (e.g. `B66` / `n77`)
-  - `Bars only`
+- **Flexible status-bar display** (visual style picker in Settings with live previews):
+  - `Bars + Tech (stacked)` / `Bars + Tech (wide bars)` / `Bars + RSRP` / `Signal dots + Tech` / `Signal bars only` / `RSRP number` / `Band` / `Tech badge only`
   - Optional **second status-bar icon** to show the primary band or radio tech alongside the signal bars.
-- **Low-noise notification**: Uses an `IMPORTANCE_LOW` foreground service channel so the status-bar icon stays visible with no sound, no heads-up popups, and a compact drawer entry.
+- **Clean idle/disconnected behavior**: Defaults to switching to an `IMPORTANCE_MIN` channel when no modem is connected so the status-bar icon **disappears completely** while keeping instant USB/network wakeup (or optionally show a disconnected `bars + X` icon).
+- **Low-noise notification**: Uses an `IMPORTANCE_LOW` foreground service channel when active so the status-bar icon stays visible with no sound, no heads-up popups, and a compact drawer entry.
 - **Auto-start on boot**: Automatically resumes polling after reboot when enabled.
 
 ## Supported Devices

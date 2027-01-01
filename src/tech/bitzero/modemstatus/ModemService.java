@@ -29,12 +29,21 @@ import tech.bitzero.modemstatus.providers.Providers;
 
 /**
  * Lightweight background poller that evaluates profile triggers (USB, Gateway IP, Wi-Fi SSID/BSSID,
- * or Auto-probe fallback) and updates the IMPORTANCE_LOW status-bar signal notification.
+ * or Auto-probe fallback) and updates the status-bar signal notification.
+ *
+ * Uses two channels:
+ * - IMPORTANCE_LOW ("modem_status") when connected: shows status-bar icon silently.
+ * - IMPORTANCE_MIN ("modem_status_idle") when idle/disconnected (if HIDE mode): hides status-bar icon
+ *   completely while keeping the foreground service alive for instant USB/network wakeup.
  */
 public final class ModemService extends Service {
-    public static final String CHANNEL_ID = "modem_status";
+    public static final String CHANNEL_ACTIVE = "modem_status";
+    public static final String CHANNEL_IDLE = "modem_status_idle";
     private static final int NOTIF_PRIMARY = 1;
     private static final int NOTIF_BADGE = 2;
+
+    public static volatile ModemSnapshot lastSnapshot;
+    public static volatile String lastProfileName;
 
     private ScheduledExecutorService exec;
     private final Map<String, Map<String, String>> sessions = new HashMap<>();
@@ -47,18 +56,21 @@ public final class ModemService extends Service {
     }
 
     public static void stop(Context c) {
+        lastSnapshot = null;
+        lastProfileName = null;
         c.stopService(new Intent(c, ModemService.class));
     }
 
     @Override public void onCreate() {
         super.onCreate();
-        ensureChannel();
+        ensureChannels();
         registerEnvironmentListeners();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        boolean hideInitially = Prefs.disconnectedMode(this) == StatusIcon.DisconnectedMode.HIDE;
         ModemSnapshot initial = ModemSnapshot.error("Modem Status", "Connecting…");
-        Notification n = buildPrimary(initial, null);
+        Notification n = buildPrimary(initial, null, hideInitially ? CHANNEL_IDLE : CHANNEL_ACTIVE);
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_PRIMARY, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
@@ -124,17 +136,21 @@ public final class ModemService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm == null) return;
 
+        boolean hideWhenDisconnected = Prefs.disconnectedMode(this) == StatusIcon.DisconnectedMode.HIDE;
+
         if (candidates.isEmpty()) {
             ModemSnapshot idle = new ModemSnapshot.Builder()
                     .deviceName("Modem Status")
                     .error("Idle (no matching profile)")
                     .build();
-            nm.notify(NOTIF_PRIMARY, buildPrimary(idle, env.summary()));
+            lastSnapshot = idle;
+            lastProfileName = null;
+            String ch = hideWhenDisconnected ? CHANNEL_IDLE : CHANNEL_ACTIVE;
+            nm.notify(NOTIF_PRIMARY, buildPrimary(idle, env.summary(), ch));
             nm.cancel(NOTIF_BADGE);
             return;
         }
 
-        // Put last working profile first if it is still among the matching candidates
         List<Profile> ordered = new ArrayList<>(candidates);
         if (lastWorkingProfileId != null && ordered.size() > 1) {
             for (int i = 1; i < ordered.size(); i++) {
@@ -161,12 +177,14 @@ public final class ModemService extends Service {
             }
         }
 
-        String subtitleOverride = null;
-        if (best.error != null) {
-            subtitleOverride = used.name + " · " + env.summary();
-        }
-        nm.notify(NOTIF_PRIMARY, buildPrimary(best, subtitleOverride));
-        if (Prefs.dualIcon(this) && best.connected && best.error == null) {
+        lastSnapshot = best;
+        lastProfileName = used.name;
+
+        boolean active = best.connected && best.error == null;
+        String ch = (!active && hideWhenDisconnected) ? CHANNEL_IDLE : CHANNEL_ACTIVE;
+        String subtitleOverride = best.error != null ? (used.name + " · " + env.summary()) : null;
+        nm.notify(NOTIF_PRIMARY, buildPrimary(best, subtitleOverride, ch));
+        if (Prefs.dualIcon(this) && active) {
             nm.notify(NOTIF_BADGE, buildBadge(best));
         } else {
             nm.cancel(NOTIF_BADGE);
@@ -186,11 +204,11 @@ public final class ModemService extends Service {
         }
     }
 
-    private Notification buildPrimary(ModemSnapshot s, String detailsOverride) {
+    private Notification buildPrimary(ModemSnapshot s, String detailsOverride, String channelId) {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, CHANNEL_ID)
+        return new Notification.Builder(this, channelId)
                 .setSmallIcon(StatusIcon.iconFor(s, Prefs.iconStyle(this)))
                 .setContentTitle(s.title())
                 .setContentText(detailsOverride != null ? detailsOverride : s.details())
@@ -206,7 +224,7 @@ public final class ModemService extends Service {
                 new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String label = (s.primaryBand != null && !s.primaryBand.isEmpty()) ? s.primaryBand : s.tech;
-        return new Notification.Builder(this, CHANNEL_ID)
+        return new Notification.Builder(this, CHANNEL_ACTIVE)
                 .setSmallIcon(StatusIcon.badgeIconFor(s))
                 .setContentTitle("Band: " + (label.isEmpty() ? "--" : label))
                 .setContentText(s.details())
@@ -217,13 +235,18 @@ public final class ModemService extends Service {
                 .build();
     }
 
-    private void ensureChannel() {
+    private void ensureChannels() {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm == null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Modem signal",
+        NotificationChannel active = new NotificationChannel(CHANNEL_ACTIVE, "Modem signal",
                 NotificationManager.IMPORTANCE_LOW);
-        ch.setShowBadge(false);
-        nm.createNotificationChannel(ch);
+        active.setShowBadge(false);
+        nm.createNotificationChannel(active);
+
+        NotificationChannel idle = new NotificationChannel(CHANNEL_IDLE, "Modem idle (hidden icon)",
+                NotificationManager.IMPORTANCE_MIN);
+        idle.setShowBadge(false);
+        nm.createNotificationChannel(idle);
     }
 
     @Override public void onDestroy() {

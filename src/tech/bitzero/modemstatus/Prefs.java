@@ -28,6 +28,14 @@ public final class Prefs {
     public static boolean dualIcon(Context c) { return sp(c).getBoolean("dual_icon", false); }
     public static void setDualIcon(Context c, boolean v) { sp(c).edit().putBoolean("dual_icon", v).apply(); }
 
+    public static StatusIcon.DisconnectedMode disconnectedMode(Context c) {
+        return StatusIcon.DisconnectedMode.fromId(
+                sp(c).getString("disconnected_mode", StatusIcon.DisconnectedMode.HIDE.id));
+    }
+    public static void setDisconnectedMode(Context c, StatusIcon.DisconnectedMode m) {
+        sp(c).edit().putString("disconnected_mode", m.id).apply();
+    }
+
     public static int pollSeconds(Context c) {
         int s = sp(c).getInt("poll_seconds", 5);
         return Math.max(2, Math.min(300, s));
