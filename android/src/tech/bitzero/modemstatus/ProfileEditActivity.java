@@ -47,6 +47,8 @@ public final class ProfileEditActivity extends Activity {
     private TextView triggerHint, providerSummary, previewText;
     private ImageView iconPreview;
     private final Map<String, View> fieldViews = new HashMap<>();
+    private final Map<Profile.TriggerType, String> triggerDrafts = new HashMap<>();
+    private Profile.TriggerType currentTriggerType;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -104,9 +106,17 @@ public final class ProfileEditActivity extends Activity {
         ta.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         triggerSpinner.setAdapter(ta);
         triggerSpinner.setSelection(tIdx, false);
+        currentTriggerType = profile.triggerType;
+        triggerDrafts.put(profile.triggerType, profile.triggerValue);
         triggerSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
                 Profile.TriggerType tt = tTypes[pos];
+                if (tt != currentTriggerType) {
+                    triggerDrafts.put(currentTriggerType, triggerValueInput.getText().toString().trim());
+                    currentTriggerType = tt;
+                    String saved = triggerDrafts.get(tt);
+                    triggerValueInput.setText(saved != null ? saved : "");
+                }
                 updateTriggerUi(tt);
                 if (tt == Profile.TriggerType.WIFI_SSID || tt == Profile.TriggerType.WIFI_BSSID) {
                     ensureLocationPermission();

@@ -1,3 +1,4 @@
+import CoreLocation
 import CoreWLAN
 import Foundation
 import IOKit
@@ -5,6 +6,17 @@ import IOKit.usb
 
 /// Captures macOS LAN gateways (excluding utun/VPN), Wi-Fi SSID/BSSID, and attached USB VID:PIDs.
 enum MacEnv {
+    private static let locationManager = CLLocationManager()
+
+    static func requestLocationForWifi() {
+        locationManager.requestWhenInUseAuthorization()
+    }
+
+    static func isLocationAuthorized() -> Bool {
+        let st = locationManager.authorizationStatus
+        return st == .authorizedAlways || st == .authorized
+    }
+
     static func capture() -> PlatformEnv {
         let (ssid, bssid) = captureWifi()
         let gateways = captureLanGateways()
@@ -18,7 +30,6 @@ enum MacEnv {
     }
 
     private static func captureLanGateways() -> [String] {
-        // Parse IPv4 default routes from `netstat -rn -f inet`, skipping utun/lo/ipsec VPN interfaces.
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/sbin/netstat")
         proc.arguments = ["-rn", "-f", "inet"]
@@ -48,19 +59,24 @@ enum MacEnv {
 
     private static func captureUsbIds() -> [String] {
         var result: [String] = []
-        guard let matching = IOServiceMatching(kIOUSBDeviceClassName) else { return result }
-        var iter: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iter) == KERN_SUCCESS else {
-            return result
-        }
-        defer { IOObjectRelease(iter) }
+        // Check both IOUSBHostDevice (Apple Silicon) and IOUSBDevice (Intel)
+        for className in ["IOUSBHostDevice", kIOUSBDeviceClassName] {
+            guard let matching = IOServiceMatching(className) else { continue }
+            var iter: io_iterator_t = 0
+            guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iter) == KERN_SUCCESS else {
+                continue
+            }
+            defer { IOObjectRelease(iter) }
 
-        while case let dev = IOIteratorNext(iter), dev != 0 {
-            defer { IOObjectRelease(dev) }
-            if let vid = intProp(dev, key: kUSBVendorID),
-               let pid = intProp(dev, key: kUSBProductID) {
-                let s = String(format: "%04x:%04x", vid, pid)
-                if !result.contains(s) { result.append(s) }
+            while case let dev = IOIteratorNext(iter), dev != 0 {
+                defer { IOObjectRelease(dev) }
+                if let vid = intProp(dev, key: kUSBVendorID),
+                   let pid = intProp(dev, key: kUSBProductID) {
+                    // Skip Apple internal hubs/controllers (0x05ac) when looking for external USB modems
+                    if vid == 0x05ac { continue }
+                    let s = String(format: "%04x:%04x", vid, pid)
+                    if !result.contains(s) { result.append(s) }
+                }
             }
         }
         return result

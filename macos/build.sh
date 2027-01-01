@@ -32,6 +32,7 @@ swiftc \
     -framework AppKit \
     -framework SwiftUI \
     -framework CoreWLAN \
+    -framework CoreLocation \
     -framework IOKit \
     -framework Network \
     -framework ServiceManagement \

@@ -6,6 +6,8 @@ struct SettingsView: View {
     @ObservedObject var settings = AppSettings.shared
     @State private var selectedProfileId: String?
     @State private var testOutput: String = ""
+    @State private var triggerStatus: String = ""
+    @State private var triggerDrafts: [String: [String: String]] = [:] // profileId -> (triggerType -> value)
     @State private var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
 
     private let providers = RustBridge.providers()
@@ -85,7 +87,24 @@ struct SettingsView: View {
             TextField("Profile name", text: $settings.profiles[index].name)
             Toggle("Enabled", isOn: $settings.profiles[index].enabled)
 
-            Picker("Trigger", selection: $settings.profiles[index].triggerType) {
+            Picker("Trigger", selection: Binding<String>(
+                get: { settings.profiles[index].triggerType },
+                set: { newType in
+                    let pid = settings.profiles[index].id
+                    let oldType = settings.profiles[index].triggerType
+                    if oldType != newType {
+                        var map = triggerDrafts[pid] ?? [:]
+                        map[oldType] = settings.profiles[index].triggerValue
+                        triggerDrafts[pid] = map
+                        settings.profiles[index].triggerType = newType
+                        settings.profiles[index].triggerValue = map[newType] ?? ""
+                        triggerStatus = ""
+                        if newType == "ssid" || newType == "bssid" {
+                            MacEnv.requestLocationForWifi()
+                        }
+                    }
+                }
+            )) {
                 ForEach(triggerOptions, id: \.0) { id, label in
                     Text(label).tag(id)
                 }
@@ -96,6 +115,11 @@ struct SettingsView: View {
                     Button("Use current") {
                         fillCurrentTrigger(index: index)
                     }
+                }
+                if !triggerStatus.isEmpty {
+                    Text(triggerStatus)
+                        .font(.caption)
+                        .foregroundColor(.orange)
                 }
             }
 
@@ -218,16 +242,37 @@ struct SettingsView: View {
     }
 
     private func fillCurrentTrigger(index: Int) {
+        let tt = settings.profiles[index].triggerType
+        triggerStatus = ""
+        if tt == "ssid" || tt == "bssid" {
+            MacEnv.requestLocationForWifi()
+        }
         let env = MacEnv.capture()
-        switch settings.profiles[index].triggerType {
+        switch tt {
         case "gateway":
-            if let gw = env.gateways.first { settings.profiles[index].triggerValue = gw }
+            if let gw = env.gateways.first {
+                settings.profiles[index].triggerValue = gw
+            } else {
+                triggerStatus = "No active LAN gateway detected."
+            }
         case "ssid":
-            if let s = env.wifiSsid { settings.profiles[index].triggerValue = s }
+            if let s = env.wifiSsid, !s.isEmpty {
+                settings.profiles[index].triggerValue = s
+            } else {
+                triggerStatus = "macOS requires Location Services to read Wi-Fi SSID (System Settings → Privacy & Security → Location Services → Modem Status)."
+            }
         case "bssid":
-            if let b = env.wifiBssid { settings.profiles[index].triggerValue = b }
+            if let b = env.wifiBssid, !b.isEmpty {
+                settings.profiles[index].triggerValue = b
+            } else {
+                triggerStatus = "macOS requires Location Services to read Wi-Fi BSSID (System Settings → Privacy & Security → Location Services → Modem Status)."
+            }
         case "usb":
-            if let u = env.usbIds.first { settings.profiles[index].triggerValue = u }
+            if let u = env.usbIds.first {
+                settings.profiles[index].triggerValue = u
+            } else {
+                triggerStatus = "No external USB device detected."
+            }
         default: break
         }
     }
