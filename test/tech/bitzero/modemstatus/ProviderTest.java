@@ -100,6 +100,18 @@ public final class ProviderTest {
         eq(4, s.caBands.size(), "m8 ca count (n77+B2+B30+B66, ignoring inactive B1)");
         eq("AT&T", s.carrier, "m8 carrier");
         eq(100, s.batteryPct, "m8 battery");
+
+        // Sentinel -32768 on nr5gRsrp/nr5gRsrq/nr5gSinr must fall back to LTE values
+        String lteFallbackJson = "{"
+                + "\"wwan\":{"
+                + "  \"connection\":\"Connected\","
+                + "  \"currentPSserviceType\":\"5GPLUS\","
+                + "  \"signalStrength\":{\"rsrp\":-94,\"rsrq\":-12,\"bars\":4,\"sinr\":120,\"nr5gRsrp\":-32768,\"nr5gRsrq\":-32768,\"nr5gSinr\":-32768}"
+                + "}}";
+        ModemSnapshot s2 = NetgearAirCardProvider.parse(lteFallbackJson);
+        eq(-94, s2.rsrp, "m8 fallback lte rsrp");
+        eq(-12, s2.rsrq, "m8 fallback lte rsrq");
+        eq(12.0, s2.sinr, "m8 fallback lte sinr");
     }
 
     private static void testInseegoMiFi() {

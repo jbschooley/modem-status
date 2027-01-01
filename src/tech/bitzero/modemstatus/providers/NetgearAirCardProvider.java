@@ -92,12 +92,12 @@ public final class NetgearAirCardProvider implements ModemProvider {
         String carrier = wwan != null ? wwan.str("registerNetworkDisplay", "") : "";
 
         Json.Obj sig = wwan != null ? wwan.obj("signalStrength") : null;
-        Integer rsrp = sig != null ? sig.optInt("nr5gRsrp") : null;
-        if (rsrp == null || rsrp == 0) rsrp = sig != null ? sig.optInt("rsrp") : null;
-        Integer rsrq = sig != null ? sig.optInt("nr5gRsrq") : null;
-        if (rsrq == null || rsrq == 0) rsrq = sig != null ? sig.optInt("rsrq") : null;
-        Double sinr = sig != null ? sig.optDouble("nr5gSinr") : null;
-        if (sinr == null || sinr == 0.0) sinr = sig != null ? sig.optDouble("sinr") : null;
+        Integer rsrp = validRsrp(sig != null ? sig.optInt("nr5gRsrp") : null);
+        if (rsrp == null) rsrp = validRsrp(sig != null ? sig.optInt("rsrp") : null);
+        Integer rsrq = validRsrq(sig != null ? sig.optInt("nr5gRsrq") : null);
+        if (rsrq == null) rsrq = validRsrq(sig != null ? sig.optInt("rsrq") : null);
+        Double sinr = validSinr(sig != null ? sig.optDouble("nr5gSinr") : null);
+        if (sinr == null) sinr = validSinr(sig != null ? sig.optDouble("sinr") : null);
         // Nighthawk M6/M7/M8 report SINR in tenths of a dB (e.g. 265 = 26.5 dB)
         if (sinr != null && Math.abs(sinr) > 50.0) sinr = sinr / 10.0;
         int bars = sig != null ? sig.intVal("bars", -1) : -1;
@@ -150,6 +150,18 @@ public final class NetgearAirCardProvider implements ModemProvider {
                 .batteryPct(bat)
                 .charging(charging)
                 .build();
+    }
+
+    private static Integer validRsrp(Integer v) {
+        return (v != null && v < 0 && v > -200) ? v : null;
+    }
+
+    private static Integer validRsrq(Integer v) {
+        return (v != null && v < 0 && v > -100) ? v : null;
+    }
+
+    private static Double validSinr(Double v) {
+        return (v != null && v != 0.0 && v > -500.0 && v < 500.0) ? v : null;
     }
 
     private static String collectBandInfo(List<Object> list, String prefix, String primaryBand, List<String> caBands) {
