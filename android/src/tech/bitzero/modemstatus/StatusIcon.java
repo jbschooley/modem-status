@@ -89,24 +89,24 @@ public final class StatusIcon {
                 drawText(c, !s.tech.isEmpty() ? s.tech : "OK");
                 break;
             case BARS_ONLY:
-                drawBars(c, s.bars, 6, 66, 10, 64);
+                drawBars(c, s.bars, s.maxBars, 6, 66, 10, 64);
                 break;
             case BARS_TECH_COMPACT:
-                drawBars(c, s.bars, 4, 68, 12, 66);
+                drawBars(c, s.bars, s.maxBars, 4, 68, 12, 66);
                 if (!s.tech.isEmpty()) drawTopLeftTag(c, s.tech, 22f);
                 break;
             case BARS_RSRP:
                 drawTopCenterText(c, s.rsrp != null ? String.valueOf(s.rsrp) : "--", 24f);
-                drawBars(c, s.bars, 10, 62, 32, 66);
+                drawBars(c, s.bars, s.maxBars, 10, 62, 32, 66);
                 break;
             case DOTS_TECH:
                 if (!s.tech.isEmpty()) drawTopCenterText(c, s.tech, 26f);
-                drawDots(c, s.bars, 6, 66, 48);
+                drawDots(c, s.bars, s.maxBars, 6, 66, 48);
                 break;
             case BARS_TECH:
             default:
                 if (!s.tech.isEmpty()) drawTopLeftTag(c, s.tech, s.tech.length() <= 2 ? 26f : 21f);
-                drawBars(c, s.bars, 10, 68, 28, 66);
+                drawBars(c, s.bars, s.maxBars, 10, 68, 28, 66);
                 break;
         }
         return bmp;
@@ -144,8 +144,8 @@ public final class StatusIcon {
         c.drawText(t, SIZE / 2f, 25f, p);
     }
 
-    private static void drawBars(Canvas c, int bars, float left, float right, float top, float bottom) {
-        int count = 5;
+    private static void drawBars(Canvas c, int bars, int maxBars, float left, float right, float top, float bottom) {
+        int count = Math.max(3, Math.min(5, maxBars));
         float gap = 3.5f;
         float w = (right - left - gap * (count - 1)) / count;
         Paint active = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -155,17 +155,18 @@ public final class StatusIcon {
         float maxH = bottom - top;
         for (int i = 0; i < count; i++) {
             float x = left + i * (w + gap);
-            float h = maxH * (0.24f + 0.19f * i);
+            float frac = 0.24f + (0.76f * i / Math.max(1, count - 1));
+            float h = maxH * frac;
             RectF r = new RectF(x, bottom - h, x + w, bottom);
             c.drawRoundRect(r, 2f, 2f, i < bars ? active : dim);
         }
     }
 
-    private static void drawDots(Canvas c, int bars, float left, float right, float cy) {
-        int count = 5;
+    private static void drawDots(Canvas c, int bars, int maxBars, float left, float right, float cy) {
+        int count = Math.max(3, Math.min(5, maxBars));
         float r = 5.2f;
         float span = (right - left) - 2 * r;
-        float step = span / (count - 1);
+        float step = span / Math.max(1, count - 1);
         Paint active = new Paint(Paint.ANTI_ALIAS_FLAG);
         active.setColor(Color.WHITE);
         Paint dim = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -189,7 +190,7 @@ public final class StatusIcon {
     }
 
     private static void drawDisconnected(Canvas c) {
-        drawBars(c, 0, 10, 68, 22, 66);
+        drawBars(c, 0, 5, 10, 68, 22, 66);
         Paint x = new Paint(Paint.ANTI_ALIAS_FLAG);
         x.setColor(Color.WHITE);
         x.setStrokeWidth(5f);

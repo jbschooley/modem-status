@@ -218,6 +218,7 @@ pub fn parse(json: &str) -> Result<ModemSnapshot, String> {
         service_type,
         tech: String::new(),
         bars,
+        max_bars: 5,
         rsrp,
         rsrq,
         sinr,

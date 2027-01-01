@@ -4,6 +4,11 @@ import Foundation
 import IOKit
 import IOKit.usb
 
+struct MacUsbDevice: Identifiable {
+    let id: String      // vid:pid
+    let label: String   // "Product Name (vid:pid)"
+}
+
 /// Captures macOS LAN gateways (excluding utun/VPN), Wi-Fi SSID/BSSID, and attached USB VID:PIDs.
 enum MacEnv {
     private static let locationManager = CLLocationManager()
@@ -57,9 +62,9 @@ enum MacEnv {
         return out
     }
 
-    private static func captureUsbIds() -> [String] {
-        var result: [String] = []
-        // Check both IOUSBHostDevice (Apple Silicon) and IOUSBDevice (Intel)
+    static func listUsbDevices() -> [MacUsbDevice] {
+        var seen = Set<String>()
+        var result: [MacUsbDevice] = []
         for className in ["IOUSBHostDevice", kIOUSBDeviceClassName] {
             guard let matching = IOServiceMatching(className) else { continue }
             var iter: io_iterator_t = 0
@@ -70,16 +75,42 @@ enum MacEnv {
 
             while case let dev = IOIteratorNext(iter), dev != 0 {
                 defer { IOObjectRelease(dev) }
-                if let vid = intProp(dev, key: kUSBVendorID),
-                   let pid = intProp(dev, key: kUSBProductID) {
-                    // Skip Apple internal hubs/controllers (0x05ac) when looking for external USB modems
-                    if vid == 0x05ac { continue }
-                    let s = String(format: "%04x:%04x", vid, pid)
-                    if !result.contains(s) { result.append(s) }
+                guard let vid = intProp(dev, key: kUSBVendorID),
+                      let pid = intProp(dev, key: kUSBProductID),
+                      vid != 0x05ac else { continue }
+                let vp = String(format: "%04x:%04x", vid, pid)
+                if seen.contains(vp) { continue }
+                seen.insert(vp)
+                let mfg = strProp(dev, key: "USB Vendor Name") ?? strProp(dev, key: kUSBVendorString)
+                let prod = strProp(dev, key: "USB Product Name") ?? strProp(dev, key: kUSBProductString)
+                let name: String
+                if let p = prod, !p.isEmpty {
+                    if let m = mfg, !m.isEmpty, !p.hasPrefix(m) { name = "\(m) \(p)" }
+                    else { name = p }
+                } else {
+                    name = "USB Device"
                 }
+                result.append(MacUsbDevice(id: vp, label: "\(name) (\(vp))"))
             }
         }
+        result.sort { modemVendorRank($0.id) < modemVendorRank($1.id) }
         return result
+    }
+
+    private static func modemVendorRank(_ vidPid: String) -> Int {
+        let prefixes = ["2c7c:", "0846:", "1410:", "1199:", "12d1:", "19d2:"]
+        return prefixes.contains(where: { vidPid.hasPrefix($0) }) ? 0 : 1
+    }
+
+    private static func captureUsbIds() -> [String] {
+        listUsbDevices().map { $0.id }
+    }
+
+    private static func strProp(_ service: io_registry_entry_t, key: String) -> String? {
+        guard let cf = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() else {
+            return nil
+        }
+        return (cf as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func intProp(_ service: io_registry_entry_t, key: String) -> Int? {

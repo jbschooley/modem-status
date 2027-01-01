@@ -92,6 +92,8 @@ pub struct ModemSnapshot {
     pub service_type: ServiceType,
     pub tech: String,
     pub bars: i32,
+    #[serde(default = "default_max_bars")]
+    pub max_bars: i32,
     pub rsrp: Option<i32>,
     pub rsrq: Option<i32>,
     pub sinr: Option<f64>,
@@ -121,6 +123,7 @@ impl ModemSnapshot {
             service_type: ServiceType::None,
             tech: String::new(),
             bars: -1,
+            max_bars: 5,
             rsrp: None,
             rsrq: None,
             sinr: None,
@@ -138,15 +141,19 @@ impl ModemSnapshot {
     }
 
     pub fn finalize(mut self) -> Self {
+        if self.max_bars < 3 || self.max_bars > 5 {
+            self.max_bars = 5;
+        }
         if self.tech.is_empty() && self.service_type != ServiceType::None {
             self.tech = self.service_type.badge().to_string();
         }
         if self.bars < 0 {
             if let Some(rsrp) = self.rsrp {
                 self.bars = bars_from_rsrp(rsrp);
+                self.max_bars = 5;
             }
-        } else if self.bars > 5 {
-            self.bars = 5;
+        } else if self.bars > self.max_bars {
+            self.bars = self.max_bars;
         }
         self.title = self.format_title();
         self.details = self.format_details();
@@ -188,7 +195,7 @@ impl ModemSnapshot {
         }
         let mut parts = Vec::new();
         if self.bars >= 0 {
-            parts.push(format!("{}/5 bars", self.bars));
+            parts.push(format!("{}/{} bars", self.bars, self.max_bars));
         }
         if !self.ca_bands.is_empty() {
             parts.push(format!("CA: {}", self.ca_bands.join("+")));
@@ -219,6 +226,10 @@ impl ModemSnapshot {
             parts.join(" · ")
         }
     }
+}
+
+fn default_max_bars() -> i32 {
+    5
 }
 
 /// Standard 5-bar mapping from LTE/NR RSRP (dBm).

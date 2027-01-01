@@ -205,6 +205,7 @@ public final class NativeCore {
                 .connected(Boolean.TRUE.equals(o.optBool("connected")))
                 .tech(o.str("tech", ""))
                 .bars(o.intVal("bars", -1))
+                .maxBars(o.intVal("maxBars", 5))
                 .rsrp(o.optInt("rsrp"))
                 .rsrq(o.optInt("rsrq"))
                 .sinr(o.optDouble("sinr"))

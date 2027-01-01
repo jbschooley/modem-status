@@ -106,6 +106,7 @@ pub fn parse_at(device_name: &str, qeng: &str, qcainfo: &str, cops: &str) -> Mod
         service_type,
         tech: String::new(),
         bars: -1,
+        max_bars: 5,
         rsrp,
         rsrq,
         sinr,

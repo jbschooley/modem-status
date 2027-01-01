@@ -49,7 +49,8 @@ public final class ModemSnapshot {
     public final boolean connected;
     public final ServiceType serviceType;
     public final String tech;         // badge text from serviceType (e.g. "5G+", "5G", "LTE+", "LTE", "3G", "")
-    public final int bars;            // 0..5, or -1 if unknown
+    public final int bars;            // 0..maxBars, or -1 if unknown
+    public final int maxBars;         // 3..5 (default 5)
     public final Integer rsrp;        // dBm, e.g. -88 (nullable)
     public final Integer rsrq;        // dB, e.g. -10 (nullable)
     public final Double sinr;         // dB, e.g. 14.2 (nullable)
@@ -66,7 +67,8 @@ public final class ModemSnapshot {
         this.connected = b.connected;
         this.serviceType = b.serviceType != null ? b.serviceType : ServiceType.fromRaw(b.tech);
         this.tech = this.serviceType != ServiceType.NONE ? this.serviceType.badge : (b.tech != null ? b.tech : "");
-        this.bars = b.bars >= 0 ? Math.min(5, b.bars) : (b.rsrp != null ? barsFromRsrp(b.rsrp) : -1);
+        this.maxBars = (b.maxBars >= 3 && b.maxBars <= 5) ? b.maxBars : 5;
+        this.bars = b.bars >= 0 ? Math.min(this.maxBars, b.bars) : (b.rsrp != null ? barsFromRsrp(b.rsrp) : -1);
         this.rsrp = b.rsrp;
         this.rsrq = b.rsrq;
         this.sinr = b.sinr;
@@ -110,7 +112,7 @@ public final class ModemSnapshot {
     public String details() {
         if (error != null) return "Waiting for modem…";
         StringBuilder sb = new StringBuilder();
-        if (bars >= 0) append(sb, bars + "/5 bars");
+        if (bars >= 0) append(sb, bars + "/" + maxBars + " bars");
         if (!caBands.isEmpty()) append(sb, "CA: " + String.join("+", caBands));
         if (sinr != null) append(sb, String.format("SINR %.1f dB", sinr));
         if (rsrq != null) append(sb, "RSRQ " + rsrq + " dB");
@@ -132,6 +134,7 @@ public final class ModemSnapshot {
         private ServiceType serviceType;
         private String tech;
         private int bars = -1;
+        private int maxBars = 5;
         private Integer rsrp, rsrq, batteryPct;
         private Double sinr;
         private String primaryBand, carrier, simLabel, deviceName, error;
@@ -142,6 +145,7 @@ public final class ModemSnapshot {
         public Builder serviceType(ServiceType v) { this.serviceType = v; return this; }
         public Builder tech(String v) { this.tech = v; return this; }
         public Builder bars(int v) { this.bars = v; return this; }
+        public Builder maxBars(int v) { this.maxBars = v; return this; }
         public Builder rsrp(Integer v) { this.rsrp = v; return this; }
         public Builder rsrq(Integer v) { this.rsrq = v; return this; }
         public Builder sinr(Double v) { this.sinr = v; return this; }

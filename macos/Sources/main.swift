@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             serviceType: "NONE",
             tech: "",
             bars: -1,
+            maxBars: 5,
             rsrp: nil,
             rsrq: nil,
             sinr: nil,

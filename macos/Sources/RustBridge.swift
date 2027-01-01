@@ -21,6 +21,7 @@ struct ModemSnapshot: Codable {
     let serviceType: String
     let tech: String
     let bars: Int
+    let maxBars: Int
     let rsrp: Int?
     let rsrq: Int?
     let sinr: Double?

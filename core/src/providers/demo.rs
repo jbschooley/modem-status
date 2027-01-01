@@ -54,6 +54,7 @@ impl ModemProvider for DemoProvider {
             service_type: st,
             tech: String::new(),
             bars: -1,
+            max_bars: 5,
             rsrp: Some(rsrp),
             rsrq: Some(-10),
             sinr: Some(sinr),

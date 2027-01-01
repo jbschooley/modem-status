@@ -7,6 +7,9 @@ struct SettingsView: View {
     @State private var selectedProfileId: String?
     @State private var testOutput: String = ""
     @State private var triggerStatus: String = ""
+    @State private var usbPickerDevices: [MacUsbDevice] = []
+    @State private var showUsbPicker: Bool = false
+    @State private var usbPickerTargetIndex: Int = 0
     @State private var triggerDrafts: [String: [String: String]] = [:] // profileId -> (triggerType -> value)
     @State private var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
 
@@ -33,6 +36,27 @@ struct SettingsView: View {
             if selectedProfileId == nil {
                 selectedProfileId = settings.profiles.first?.id
             }
+        }
+        .sheet(isPresented: $showUsbPicker) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Select USB Device").font(.headline)
+                List(usbPickerDevices) { dev in
+                    Button(dev.label) {
+                        if usbPickerTargetIndex < settings.profiles.count {
+                            settings.profiles[usbPickerTargetIndex].triggerValue = dev.id
+                        }
+                        showUsbPicker = false
+                    }
+                    .buttonStyle(.plain)
+                }
+                .listStyle(.bordered)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { showUsbPicker = false }
+                }
+            }
+            .padding(16)
+            .frame(width: 360, height: 260)
         }
     }
 
@@ -268,10 +292,15 @@ struct SettingsView: View {
                 triggerStatus = "macOS requires Location Services to read Wi-Fi BSSID (System Settings → Privacy & Security → Location Services → Modem Status)."
             }
         case "usb":
-            if let u = env.usbIds.first {
-                settings.profiles[index].triggerValue = u
-            } else {
+            let devs = MacEnv.listUsbDevices()
+            if devs.isEmpty {
                 triggerStatus = "No external USB device detected."
+            } else if devs.count == 1 {
+                settings.profiles[index].triggerValue = devs[0].id
+            } else {
+                usbPickerDevices = devs
+                usbPickerTargetIndex = index
+                showUsbPicker = true
             }
         default: break
         }

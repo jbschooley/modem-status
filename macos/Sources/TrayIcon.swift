@@ -46,7 +46,7 @@ enum TrayIcon {
 
     private static func drawStyle(snapshot: ModemSnapshot, style: IconStyle, originX: CGFloat, width: CGFloat, height: CGFloat) {
         if snapshot.error != nil || !snapshot.connected {
-            drawBars(bars: 0, rect: NSRect(x: originX + 2, y: 5, width: width - 4, height: height - 6))
+            drawBars(bars: 0, maxBars: 5, rect: NSRect(x: originX + 2, y: 5, width: width - 4, height: height - 6))
             let xPath = NSBezierPath()
             xPath.lineWidth = 1.5
             xPath.lineCapStyle = .round
@@ -69,36 +69,37 @@ enum TrayIcon {
         case .techOnly:
             drawCenteredText(snapshot.tech.isEmpty ? "OK" : snapshot.tech, rect: NSRect(x: originX, y: 0, width: width, height: height))
         case .barsOnly:
-            drawBars(bars: snapshot.bars, rect: NSRect(x: originX + 1, y: 2, width: width - 2, height: height - 4))
+            drawBars(bars: snapshot.bars, maxBars: snapshot.maxBars, rect: NSRect(x: originX + 1, y: 2, width: width - 2, height: height - 4))
         case .barsTechCompact:
-            drawBars(bars: snapshot.bars, rect: NSRect(x: originX + 1, y: 3, width: width - 2, height: height - 4))
+            drawBars(bars: snapshot.bars, maxBars: snapshot.maxBars, rect: NSRect(x: originX + 1, y: 3, width: width - 2, height: height - 4))
             if !snapshot.tech.isEmpty {
                 drawSmallTopText(snapshot.tech, originX: originX, width: width, centered: false)
             }
         case .barsRsrp:
             let t = snapshot.rsrp.map { "\($0)" } ?? "--"
             drawSmallTopText(t, originX: originX, width: width, centered: true)
-            drawBars(bars: snapshot.bars, rect: NSRect(x: originX + 2, y: 8, width: width - 4, height: height - 9))
+            drawBars(bars: snapshot.bars, maxBars: snapshot.maxBars, rect: NSRect(x: originX + 2, y: 8, width: width - 4, height: height - 9))
         case .dotsTech:
             if !snapshot.tech.isEmpty {
                 drawSmallTopText(snapshot.tech, originX: originX, width: width, centered: true)
             }
-            drawDots(bars: snapshot.bars, originX: originX + 1, width: width - 2, cy: 13)
+            drawDots(bars: snapshot.bars, maxBars: snapshot.maxBars, originX: originX + 1, width: width - 2, cy: 13)
         case .barsTech:
             if !snapshot.tech.isEmpty {
                 drawSmallTopText(snapshot.tech, originX: originX, width: width, centered: false)
             }
-            drawBars(bars: snapshot.bars, rect: NSRect(x: originX + 2, y: 7, width: width - 4, height: height - 8))
+            drawBars(bars: snapshot.bars, maxBars: snapshot.maxBars, rect: NSRect(x: originX + 2, y: 7, width: width - 4, height: height - 8))
         }
     }
 
-    private static func drawBars(bars: Int, rect: NSRect) {
-        let count = 5
+    private static func drawBars(bars: Int, maxBars: Int, rect: NSRect) {
+        let count = max(3, min(5, maxBars))
         let gap: CGFloat = 1.2
         let w = (rect.width - gap * CGFloat(count - 1)) / CGFloat(count)
         for i in 0..<count {
             let x = rect.minX + CGFloat(i) * (w + gap)
-            let h = rect.height * (0.24 + 0.19 * CGFloat(i))
+            let frac = 0.24 + (0.76 * CGFloat(i) / CGFloat(max(1, count - 1)))
+            let h = rect.height * frac
             let r = NSRect(x: x, y: rect.maxY - h, width: w, height: h)
             let color = i < bars ? NSColor.black : NSColor.black.withAlphaComponent(0.30)
             color.setFill()
@@ -106,10 +107,10 @@ enum TrayIcon {
         }
     }
 
-    private static func drawDots(bars: Int, originX: CGFloat, width: CGFloat, cy: CGFloat) {
-        let count = 5
+    private static func drawDots(bars: Int, maxBars: Int, originX: CGFloat, width: CGFloat, cy: CGFloat) {
+        let count = max(3, min(5, maxBars))
         let d: CGFloat = 2.6
-        let step = (width - d) / CGFloat(count - 1)
+        let step = (width - d) / CGFloat(max(1, count - 1))
         for i in 0..<count {
             let x = originX + CGFloat(i) * step
             let r = NSRect(x: x, y: cy - d / 2, width: d, height: d)

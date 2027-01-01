@@ -3,6 +3,7 @@ package tech.bitzero.modemstatus;
 import android.Manifest;
 import android.app.ActionBar;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -272,9 +273,23 @@ public final class ProfileEditActivity extends Activity {
             case WIFI_BSSID:
                 val = env.wifiBssid;
                 break;
-            case USB_DEVICE:
-                if (!env.usbIds.isEmpty()) val = env.usbIds.iterator().next();
-                break;
+            case USB_DEVICE: {
+                List<TriggerMatcher.UsbInfo> devices = TriggerMatcher.listUsbDevices(this);
+                if (devices.isEmpty()) {
+                    previewText.setText("No USB devices attached.");
+                } else if (devices.size() == 1) {
+                    triggerValueInput.setText(devices.get(0).vidPid);
+                } else {
+                    String[] labels = new String[devices.size()];
+                    for (int i = 0; i < devices.size(); i++) labels[i] = devices.get(i).label;
+                    new AlertDialog.Builder(this)
+                            .setTitle("Select USB device")
+                            .setItems(labels, (d, which) -> triggerValueInput.setText(devices.get(which).vidPid))
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                }
+                return;
+            }
             default:
                 break;
         }

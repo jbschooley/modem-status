@@ -29,6 +29,44 @@ public final class TriggerMatcher {
     private static volatile String cachedWifiSsid;
     private static volatile String cachedWifiBssid;
 
+    public static final class UsbInfo {
+        public final String vidPid;
+        public final String label;
+        public UsbInfo(String vidPid, String label) {
+            this.vidPid = vidPid;
+            this.label = label;
+        }
+    }
+
+    /** Lists attached USB devices with human-readable product names (known modem vendors sorted first). */
+    public static List<UsbInfo> listUsbDevices(Context c) {
+        List<UsbInfo> out = new ArrayList<>();
+        try {
+            UsbManager um = c.getSystemService(UsbManager.class);
+            if (um != null) {
+                for (UsbDevice d : um.getDeviceList().values()) {
+                    String vp = String.format(Locale.US, "%04x:%04x", d.getVendorId(), d.getProductId());
+                    String mfg = d.getManufacturerName();
+                    String prod = d.getProductName();
+                    String name = (prod != null && !prod.trim().isEmpty())
+                            ? ((mfg != null && !mfg.trim().isEmpty() && !prod.startsWith(mfg)) ? (mfg.trim() + " " + prod.trim()) : prod.trim())
+                            : "USB Device";
+                    out.add(new UsbInfo(vp, name + " (" + vp + ")"));
+                }
+            }
+        } catch (Throwable ignored) { }
+        out.sort((a, b) -> Integer.compare(modemVendorRank(a.vidPid), modemVendorRank(b.vidPid)));
+        return out;
+    }
+
+    private static int modemVendorRank(String vidPid) {
+        if (vidPid.startsWith("2c7c:") || vidPid.startsWith("0846:") || vidPid.startsWith("1410:")
+                || vidPid.startsWith("1199:") || vidPid.startsWith("12d1:") || vidPid.startsWith("19d2:")) {
+            return 0; // Quectel, Netgear, Inseego, Sierra, Huawei, ZTE
+        }
+        return 1;
+    }
+
     /** Immutable snapshot of active network/USB environment (pure Java, unit-testable). */
     public static final class Env {
         public final String wifiSsid;       // unquoted, nullable
