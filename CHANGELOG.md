@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.2
+- Added GNU GPL v3.0 `LICENSE`, Fastlane store metadata (`fastlane/metadata/android/en-US/`), and `SKIP_AAB=1` flag for F-Droid source builds.
+
 ## 0.2.1
 - Added Play Store `.aab` build (`modem-status.aab`), 16 KB ELF page alignment for `libmodem_status_ffi.so`, `targetSdk 35`, `PRIVACY.md`, and Play Store graphics.
 - macOS Settings UI polish (left-aligned connected `+ | - | copy` bar and renamed `Settings` tab).
