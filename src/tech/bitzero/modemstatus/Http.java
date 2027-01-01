@@ -31,6 +31,10 @@ public final class Http {
         return request("POST", url, "application/x-www-form-urlencoded", formBody, cookie, timeoutMs);
     }
 
+    public static Response postJson(String url, String jsonBody, String cookie, int timeoutMs) throws Exception {
+        return request("POST", url, "application/json", jsonBody, cookie, timeoutMs);
+    }
+
     public static Response request(String method, String url, String contentType, String body,
                                    String cookie, int timeoutMs) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();

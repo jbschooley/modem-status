@@ -30,6 +30,7 @@ Designed for Android head units, tablets, and secondary devices tethered to an e
 | **Demo (Simulator)** | Built-in test simulator | None | None | **Tested** (unit-tested & local simulator) |
 | **Netgear AirCard / Nighthawk** | AC791L, AC815S, Nighthawk M1 (MR1100), M2 (MR2100), LM1200 | HTTP (`/api/model.json`) | Gateway IP/URL, optional admin password | **Untested** (parser unit-tested) |
 | **Inseego MiFi** | MiFi 8800L, M2100, M3100 | HTTP (`/srv/status`) | Gateway IP/URL, optional admin password | **Untested** (parser unit-tested) |
+| **GL.iNet 4.x** | Mudi 7 (GL-E5800), Mudi V2, Puli AX, Spitz AX | HTTP JSON-RPC 2.0 (`/rpc`, `modem.get_status`) | Router IP (default `192.168.8.1`), username, admin password | **Untested** (MD5-crypt & parser unit-tested) |
 | **Quectel USB Modem** | EM12-G, EM160R-GL, RM502Q, RM520N, EG25-G (and compatible Quectel AT USB modems) | USB bulk AT interface (VID `0x2c7c`) | Auto-detected (zero-config), optional AT interface override | **Untested** (AT parser unit-tested) |
 
 ## Building

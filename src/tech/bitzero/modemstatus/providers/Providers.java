@@ -10,6 +10,7 @@ public final class Providers {
     public static final List<ModemProvider> ALL = Collections.unmodifiableList(Arrays.asList(
             new NetgearAirCardProvider(),
             new InseegoMiFiProvider(),
+            new GlInetProvider(),
             new QuectelUsbProvider(),
             new DemoProvider()
     ));

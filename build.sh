@@ -37,6 +37,7 @@ if [ "${1:-}" = "test" ]; then
         src/tech/bitzero/modemstatus/TriggerMatcher.java \
         src/tech/bitzero/modemstatus/providers/NetgearAirCardProvider.java \
         src/tech/bitzero/modemstatus/providers/InseegoMiFiProvider.java \
+        src/tech/bitzero/modemstatus/providers/GlInetProvider.java \
         src/tech/bitzero/modemstatus/providers/QuectelUsbProvider.java \
         src/tech/bitzero/modemstatus/providers/DemoProvider.java \
         test/tech/bitzero/modemstatus/ProviderTest.java

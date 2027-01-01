@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import tech.bitzero.modemstatus.providers.GlInetProvider;
 import tech.bitzero.modemstatus.providers.InseegoMiFiProvider;
 import tech.bitzero.modemstatus.providers.NetgearAirCardProvider;
 import tech.bitzero.modemstatus.providers.QuectelUsbProvider;
@@ -14,10 +15,11 @@ import tech.bitzero.modemstatus.providers.QuectelUsbProvider;
 public final class ProviderTest {
     private static int passed = 0;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         testBarsFromRsrp();
         testNetgearAirCard();
         testInseegoMiFi();
+        testGlInet();
         testQuectelLteCa();
         testQuectelNr5gNsa();
         testProfileJsonRoundTrip();
@@ -85,6 +87,39 @@ public final class ProviderTest {
         eq("Verizon", s.carrier, "inseego carrier");
         eq(95, s.batteryPct, "inseego bat");
         eq(true, s.charging, "inseego charging");
+    }
+
+    private static void testGlInet() throws Exception {
+        // Verified against: openssl passwd -1 -salt 12345678 password
+        eq("$1$12345678$o2n/JiO/h5VviOInWJ4OQ/", GlInetProvider.md5Crypt("password", "12345678"), "md5Crypt vector");
+
+        String json = "{"
+                + "\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{"
+                + "  \"battery\":84,"
+                + "  \"modems\":[{"
+                + "    \"name\":\"Mudi 7\","
+                + "    \"state\":\"registered\","
+                + "    \"operator\":\"T-Mobile\","
+                + "    \"network_type\":\"5G SA\","
+                + "    \"sim_slot\":\"1\","
+                + "    \"cells\":["
+                + "      {\"band\":\"n41\",\"rsrp\":\"-86 dBm\",\"rsrq\":\"-10 dB\",\"sinr\":\"17.5 dB\"},"
+                + "      {\"band\":\"n71\",\"rsrp\":\"-91 dBm\"}"
+                + "    ]"
+                + "  }]"
+                + "}"
+                + "}";
+        ModemSnapshot s = GlInetProvider.parse(json);
+        eq(true, s.connected, "glinet connected");
+        eq("Mudi 7", s.deviceName, "glinet model");
+        eq("5G+", s.tech, "glinet 5G CA");
+        eq(4, s.bars, "glinet bars from -86 rsrp");
+        eq(-86, s.rsrp, "glinet rsrp");
+        eq("n41", s.primaryBand, "glinet primary band");
+        eq(2, s.caBands.size(), "glinet ca count");
+        eq("T-Mobile", s.carrier, "glinet carrier");
+        eq("SIM 1", s.simLabel, "glinet sim");
+        eq(84, s.batteryPct, "glinet bat");
     }
 
     private static void testQuectelLteCa() {
