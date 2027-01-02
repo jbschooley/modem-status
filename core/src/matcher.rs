@@ -1,6 +1,24 @@
 use crate::profile::{Profile, TriggerType};
 use serde::{Deserialize, Serialize};
 
+/// A nearby phone/tablet offering Personal Hotspot, as reported by the platform.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NearbyHotspot {
+    pub name: String,
+    /// Apple's Instant Hotspot value: 0 = no service, `None` = in service but not reported.
+    pub network_type: Option<u8>,
+    pub bars: i32,
+    #[serde(default = "default_hotspot_max_bars")]
+    pub max_bars: i32,
+    pub battery_pct: Option<i32>,
+    pub carrier: Option<String>,
+}
+
+fn default_hotspot_max_bars() -> i32 {
+    4
+}
+
 /// Platform-captured snapshot of active LAN gateways, Wi-Fi SSID/BSSID, and USB VID:PIDs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -11,6 +29,11 @@ pub struct PlatformEnv {
     pub gateways: Vec<String>,
     #[serde(default)]
     pub usb_ids: Vec<String>,
+    /// `None` when the platform cannot report nearby hotspots.
+    #[serde(default)]
+    pub hotspots: Option<Vec<NearbyHotspot>>,
+    /// Why `hotspots` is empty, when the platform knows (e.g. a missing permission).
+    pub hotspot_error: Option<String>,
 }
 
 impl PlatformEnv {
@@ -30,6 +53,8 @@ impl PlatformEnv {
                 .map(|s| s.trim().to_ascii_lowercase())
                 .filter(|s| !s.is_empty())
                 .collect(),
+            hotspots: self.hotspots.clone(),
+            hotspot_error: self.hotspot_error.clone(),
         }
     }
 

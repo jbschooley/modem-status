@@ -22,11 +22,24 @@ enum MacEnv {
         return st == .authorizedAlways || st == .authorized
     }
 
-    static func capture() -> PlatformEnv {
+    /// `profiles` are the ones about to be polled; an iOS tethering profile on an iOS hotspot starts the browser.
+    static func capture(polling profiles: [Profile]? = nil) -> PlatformEnv {
         let (ssid, bssid) = captureWifi()
         let gateways = captureLanGateways()
         let usbIds = captureUsbIds()
-        return PlatformEnv(wifiSsid: ssid, wifiBssid: bssid, gateways: gateways, usbIds: usbIds)
+        if let profiles = profiles {
+            HotspotBrowser.shared.update(
+                active: gateways.contains("172.20.10.1")
+                    && profiles.contains { $0.enabled && $0.providerId == "ios_tethering" }
+            )
+        }
+        return PlatformEnv(
+            wifiSsid: ssid,
+            wifiBssid: bssid,
+            gateways: gateways,
+            usbIds: usbIds,
+            hotspots: HotspotBrowser.shared.hotspots
+        )
     }
 
     private static func captureWifi() -> (String?, String?) {

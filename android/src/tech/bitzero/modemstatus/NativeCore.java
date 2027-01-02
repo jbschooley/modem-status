@@ -7,6 +7,7 @@ import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbEndpoint;
 import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
+import android.os.SystemClock;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -118,7 +119,11 @@ public final class NativeCore {
             ModemSnapshot snap = pollQuectelUsb(ctx, q);
             return new PollOutcome(q.id, q.name, env.summary(), snap);
         }
-        String raw = nativePollBestJson(Profile.toJson(profiles), envToJson(env));
+        Profile ios = null;
+        for (Profile p : matched) if (isIosTethering(p, env)) { ios = p; break; }
+        // Outlive the poll interval so the Bluetooth link stays open between polls.
+        if (ios != null) requestHfp(ctx, ios, env, Prefs.pollSeconds(ctx) * 1000L + 15_000);
+        String raw = nativePollBestJson(Profile.toJson(profiles), envToJson(env, ios != null));
         Json.Obj o = Json.parseObject(raw);
         String pid = o.str("profileId", null);
         String pname = o.str("profileName", null);
@@ -132,8 +137,27 @@ public final class NativeCore {
         if ("quectel_usb".equals(profile.providerId)) {
             return pollQuectelUsb(ctx, profile);
         }
-        String raw = nativePollProfileJson(Profile.toSingleJson(profile), envToJson(env));
-        return parseSnapshot(Json.parseObject(raw));
+        boolean ios = isIosTethering(profile, env);
+        ModemSnapshot snap;
+        long deadline = SystemClock.elapsedRealtime() + 15_000;
+        do {
+            if (ios) requestHfp(ctx, profile, env, 20_000);
+            String raw = nativePollProfileJson(Profile.toSingleJson(profile), envToJson(env, ios));
+            snap = parseSnapshot(Json.parseObject(raw));
+            // A new Bluetooth link takes a few seconds to answer.
+            if (!ios || snap.error == null) break;
+            SystemClock.sleep(500);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        return snap;
+    }
+
+    private static boolean isIosTethering(Profile p, TriggerMatcher.Env env) {
+        return "ios_tethering".equals(p.providerId) && env.gateways.contains("172.20.10.1");
+    }
+
+    private static void requestHfp(Context ctx, Profile p, TriggerMatcher.Env env, long leaseMs) {
+        String device = p.config != null ? p.config.get("device") : null;
+        HfpLink.request(ctx, device != null ? device.trim() : "", env.wifiSsid, leaseMs);
     }
 
     /** Android UsbManager bulk AT transport feeding raw AT text into Rust's shared Quectel parser. */
@@ -220,7 +244,7 @@ public final class NativeCore {
                 .build();
     }
 
-    private static String envToJson(TriggerMatcher.Env env) {
+    private static String envToJson(TriggerMatcher.Env env, boolean iosTethering) {
         StringBuilder sb = new StringBuilder("{");
         if (env.wifiSsid != null) sb.append("\"wifiSsid\":\"").append(esc(env.wifiSsid)).append("\",");
         if (env.wifiBssid != null) sb.append("\"wifiBssid\":\"").append(esc(env.wifiBssid)).append("\",");
@@ -236,7 +260,7 @@ public final class NativeCore {
             if (i++ > 0) sb.append(',');
             sb.append('"').append(esc(u)).append('"');
         }
-        sb.append("]}");
+        sb.append("],").append(iosTethering ? HfpLink.envJson() : "\"hotspots\":[]").append('}');
         return sb.toString();
     }
 
@@ -247,7 +271,7 @@ public final class NativeCore {
         return FieldType.TEXT;
     }
 
-    private static String esc(String s) {
+    static String esc(String s) {
         return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

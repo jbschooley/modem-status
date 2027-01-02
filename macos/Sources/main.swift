@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func pollNow() {
         let profiles = AppSettings.shared.profiles
         pollQueue.async { [weak self] in
-            let env = MacEnv.capture()
+            let env = MacEnv.capture(polling: profiles)
             let outcome = RustBridge.pollBest(profiles: profiles, env: env)
             DispatchQueue.main.async {
                 self?.lastOutcome = outcome

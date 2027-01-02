@@ -11,7 +11,7 @@ mod tests {
     use crate::matcher::{resolve_host, select_candidates, PlatformEnv};
     use crate::model::{bars_from_rsrp, ServiceType};
     use crate::profile::{Profile, TriggerType};
-    use crate::providers::{glinet, host, inseego, netgear, quectel_at};
+    use crate::providers::{glinet, host, inseego, ios_tethering, netgear, quectel_at};
     use std::collections::BTreeMap;
 
     #[test]
@@ -115,6 +115,55 @@ mod tests {
     }
 
     #[test]
+    fn test_ios_tethering() {
+        use crate::provider::ModemProvider;
+        let poll = |device: &str, env: &PlatformEnv| {
+            let config = BTreeMap::from([("device".to_string(), device.to_string())]);
+            ios_tethering::IosTetheringProvider.poll(&config, env, &mut BTreeMap::new())
+        };
+        let mut env: PlatformEnv = serde_json::from_str(
+            r#"{"gateways":["172.20.10.1"],"wifiSsid":"Alex’s iPhone","hotspots":[
+                {"name":"Alex’s iPhone","networkType":7,"bars":2,"batteryPct":50},
+                {"name":"Alex’s iPad","networkType":8,"bars":3,"batteryPct":75}]}"#,
+        )
+        .unwrap();
+
+        let s = poll("", &env).unwrap();
+        assert!(s.connected);
+        assert_eq!((s.tech.as_str(), s.bars, s.max_bars), ("LTE", 2, 4));
+        assert_eq!(s.battery_pct, Some(50));
+        assert_eq!(poll("alex’s ipad", &env).unwrap().tech, "5G");
+        assert!(poll("Other", &env).is_err());
+
+        // Without the SSID, two candidates are ambiguous rather than guessed.
+        env.wifi_ssid = None;
+        assert!(poll("", &env).unwrap_err().contains("Alex’s iPad"));
+        env.hotspots.as_mut().unwrap().truncate(1);
+        assert_eq!(poll("", &env).unwrap().tech, "LTE");
+
+        // Android's hands-free data: no radio type, 0-5 scale.
+        let hfp: PlatformEnv = serde_json::from_str(
+            r#"{"gateways":["172.20.10.1"],"hotspots":[{"name":"Alex’s iPhone","networkType":null,"bars":3,"maxBars":5,"carrier":"AT&T"}]}"#,
+        )
+        .unwrap();
+        let s = poll("", &hfp).unwrap();
+        assert!(s.connected);
+        assert_eq!((s.tech.as_str(), s.bars, s.max_bars), ("", 3, 5));
+        assert_eq!(s.title, "Connected · AT&T");
+        let denied: PlatformEnv = serde_json::from_str(
+            r#"{"gateways":["172.20.10.1"],"hotspots":[],"hotspotError":"Turn on Bluetooth"}"#,
+        )
+        .unwrap();
+        assert_eq!(poll("", &denied).unwrap_err(), "Turn on Bluetooth");
+
+        // A phone that is merely nearby must not show while on another network.
+        env.gateways = vec!["192.168.1.1".into()];
+        assert!(poll("", &env).is_err());
+        env.hotspots = None;
+        assert!(poll("", &env).is_err());
+    }
+
+    #[test]
     fn test_trigger_matcher_and_host_resolution() {
         let m8 = Profile {
             id: "m8".into(),
@@ -139,6 +188,8 @@ mod tests {
             wifi_bssid: None,
             gateways: vec!["10.50.0.1".into()],
             usb_ids: vec![],
+            hotspots: None,
+            hotspot_error: None,
         };
         let list = [m8.clone(), fb.clone()];
         let c = select_candidates(&list, &env);

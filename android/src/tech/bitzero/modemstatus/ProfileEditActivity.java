@@ -33,6 +33,7 @@ import java.util.Map;
 public final class ProfileEditActivity extends Activity {
     public static final String EXTRA_PROFILE_ID = "profile_id";
     private static final int REQ_LOC = 2;
+    private static final int REQ_BT = 3;
     private static final int MENU_SAVE = 1;
 
     private int pad;
@@ -166,6 +167,9 @@ public final class ProfileEditActivity extends Activity {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
                 profile.providerId = allProviders.get(pos).id;
                 renderProviderFields();
+                if ("ios_tethering".equals(profile.providerId) && !HfpLink.hasPermission(ProfileEditActivity.this)) {
+                    requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
+                }
             }
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
@@ -251,7 +255,7 @@ public final class ProfileEditActivity extends Activity {
             } else if (tt == Profile.TriggerType.USB_DEVICE) {
                 triggerHint.setText("Hex VID (e.g. 2c7c) or VID:PID (e.g. 0846:68e1). Zero permissions needed.");
             } else {
-                triggerHint.setText("Matches active network gateway IP (works for Wi-Fi and USB Ethernet).");
+                triggerHint.setText("Matches active network gateway IP (works for Wi-Fi, USB Ethernet and Bluetooth tethering).");
             }
         }
     }

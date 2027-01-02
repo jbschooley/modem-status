@@ -49,6 +49,7 @@ struct PlatformEnv: Codable {
     let wifiBssid: String?
     let gateways: [String]
     let usbIds: [String]
+    let hotspots: [NearbyHotspot]
 }
 
 struct Profile: Codable, Identifiable {

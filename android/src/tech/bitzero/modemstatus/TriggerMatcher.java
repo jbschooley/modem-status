@@ -94,7 +94,7 @@ public final class TriggerMatcher {
         }
     }
 
-    /** Captures live LAN Gateway IPs (Wi-Fi/Ethernet/USB only — excluding VPN and internal cellular), Wi-Fi SSID/BSSID, and USB VID:PIDs. */
+    /** Captures live LAN Gateway IPs (Wi-Fi/Ethernet/USB/Bluetooth only — excluding VPN and internal cellular), Wi-Fi SSID/BSSID, and USB VID:PIDs. */
     @SuppressWarnings("deprecation")
     public static Env capture(Context c) {
         Set<String> gateways = new LinkedHashSet<>();
@@ -103,7 +103,7 @@ public final class TriggerMatcher {
         try {
             ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
             if (cm != null) {
-                // Only inspect non-VPN, non-cellular networks (Wi-Fi, Ethernet, USB tethering)
+                // Only inspect non-VPN, non-cellular networks (Wi-Fi, Ethernet, USB/Bluetooth tethering)
                 for (Network n : cm.getAllNetworks()) {
                     NetworkCapabilities nc = cm.getNetworkCapabilities(n);
                     if (nc == null) continue;
@@ -111,7 +111,8 @@ public final class TriggerMatcher {
                     if (nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) continue;
                     boolean isLan = nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                             || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_USB);
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_USB)
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH);
                     if (!isLan) continue;
 
                     collectGateways(cm.getLinkProperties(n), gateways);

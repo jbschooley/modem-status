@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+- Added an **iPhone / iPad Tethering** profile for Personal Hotspot over Wi-Fi or Bluetooth.
+  - macOS: bars, LTE/5G and battery from Instant Hotspot. The iPhone or iPad must use the same Apple Account as the Mac.
+  - Android (experimental, not yet tested on a device): iPhone bars and carrier over Bluetooth hands-free; pair with the iPhone first. No LTE/5G, and iPads don't report their signal this way.
+- Android: Bluetooth tethering networks now count for gateway detection and Gateway IP triggers.
+- Android: added **Host mode** (experimental), which shares the phone's own signal with tethered devices, and a **Modem Status Host** provider to read it on Android and macOS.
+
 ## 0.2.5
 - Added `maxBars` support (3–5 bars) across Rust core, Android, and macOS so 4-bar devices display full bars accurately.
 - Added cross-platform USB device picker when tapping/clicking **Use current** with multiple USB devices attached (known modem vendors sorted first).
